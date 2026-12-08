@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "osyuu-harness",
-      "description": "Hooks that gate only what a machine can decide and can't undo (git push and destructive git commands ask first; sub-agents never run Fable) and give the model git facts at session start. Never judges whether work is done or good. Needs uv.",
+      "description": "Hooks that gate only what a machine can decide: git push and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good. Needs uv.",
       "source": "./harness"
     }
   ]

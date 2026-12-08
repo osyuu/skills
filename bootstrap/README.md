@@ -5,9 +5,10 @@ git clone https://github.com/osyuu/skills <任意路徑>   # 路徑自己挑，�
 sh <任意路徑>/bootstrap/install.sh                  # --dry-run 可先看
 ```
 
-裝好 marketplace 與 plugin 清單，把 statusline 接成 symlink，合併 settings。
+裝好 marketplace 與 plugin 清單並更新到最新，把 statusline 接成 symlink，合併 settings。
+**要更新 plugin 時也是重跑這支**：它先刷新 marketplace 再 update，單跑 `/plugin update` 會拿舊副本比對。
 全域規範不在這裡：它在 `harness/global-rules.md`，由 `osyuu-harness` 的 SessionStart hook 注入，
-`/plugin update` 只拿得到已推上去的版本。`~/.claude/CLAUDE.md` 留給本機自己的規則。
+重跑本腳本只拿得到已推上去的版本。`~/.claude/CLAUDE.md` 留給本機自己的規則。
 idempotent，可重跑。
 
 ## 為什麼全域規範不用 symlink
@@ -36,8 +37,16 @@ plugin CLI 管）。合併時：缺的鍵補上、dict 逐鍵補、**純量衝�
   `to-spec` / `to-tickets` / `triage` / `wayfinder` 走注入 CLAUDE.md 的那個區塊；`ask-matt` 不讀。
   個人專案的 issue tracker 選 local markdown。
 
-- **從舊版升上來的機器要手動清一次**：早期版本 ship 過十幾支 skill，`/plugin uninstall`
-  掉不再列在 `marketplace.json` 裡的那些。**不清的話它們仍然載入、description 仍佔清單預算**，
-  而且沒有任何錯誤訊息——你會在一個跟新機器不同的環境上工作而不自知。
+- **移除清單外的 plugin**：install.sh 第 5 段會列出裝了但不在 `PLUGINS` 裡的 plugin 與對應的
+  uninstall 指令，但不代為移除。從舊版升上來的機器、或清單剛拿掉一支時，照列出的指令清一次。
+  **不清的話它們仍然載入、description 仍佔清單預算**，而且沒有任何錯誤訊息。
 - 專案自己的 `CLAUDE.md`。
 - `~/.claude/skills/` 底下的本機 skill——那些不跟 plugin 走，要自己搬。
+
+## 新 session 驗收
+
+install.sh 驗不到 session 裡的事。harness 裝好或更新後，開新 session 照這三項看：
+
+1. 問模型上下文裡有沒有 osyuu-harness 的全域規範。
+2. 叫它跑 `echo "git push"`：要跳出「osyuu-harness：push（對外動作）難以收回」的確認框。
+3. 叫它用 `model: fable` 開一個 sub-agent：要被擋下並說明改法。

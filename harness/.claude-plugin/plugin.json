@@ -1,5 +1,4 @@
 {
   "name": "osyuu-harness",
-  "description": "Hooks that only gate what a machine can decide and can't undo (git push and destructive git commands, sub-agent model choice) and hand the model facts at session start. Never judges whether work is done or good.",
-  "version": "0.1.0"
+  "description": "Hooks that gate only what a machine can decide: git push and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good."
 }

@@ -2,23 +2,28 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""PreToolUse(Bash)：難以收回的 git 動作先問使用者。
+"""PreToolUse(Bash)：救不回來的 git 動作先問使用者；commit message 格式不對就擋。
 
-涵蓋 push（對外）與會丟掉本機改動的 reset --hard、clean -f、branch -D、
-checkout/restore 整個工作區。只回 `ask`：使用者要做時按一下就過。
-寧可誤問，不可漏問。
+問（`ask`，使用者按一下就過）：push（對外），以及丟掉未 commit 改動的 reset --hard、
+clean -f、checkout/restore 整個工作區。寧可誤問，不可漏問：整條指令照字面掃，引號裡的也算。
+其餘 git 一律放行。
+
+擋（`deny`，改 message 就過）：subject 不符全域規範的 Conventional Commits。
+寧可漏擋，不可誤擋：只認在指令開頭位置的 `git commit`，只認字面看得到的 message
+（-m、heredoc）；帶 `$` 的、-F 檔案、開編輯器都放行。只查格式，不查英文或「why」。
+同一條指令裡 deny 優先於 ask：先問了 push，按下去會連格式不對的 commit 一起跑。
 """
 
 import json
 import re
 import sys
 
-# git 與子指令之間允許全域選項（`git -C dir push`、`git --no-pager push`）。
-GIT = re.compile(
-    r"(?:^|[\s;&|()`$])git"
-    r"(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?))*"
-    r"\s+([\w-]+)"
-)
+# 子指令前允許全域選項（`git -C dir push`、`git --no-pager push`）。
+GIT_OPTS = r"(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?))*\s+([\w-]+)"
+# ask 用：git 前面任何邊界都算，包括引號。
+GIT_ANYWHERE = re.compile(r"(?:^|[\s;&|()`$\"'])git" + GIT_OPTS)
+# deny 用：git 必須是這一段指令的第一個字（前面只容環境變數指派）。
+GIT_AT_START = re.compile(r"^\s*(?:\w+=\S*\s+)*git" + GIT_OPTS)
 
 
 def push_kind(args: str) -> str:
@@ -36,28 +41,133 @@ def classify(sub: str, args: str) -> str | None:
         return "reset --hard（丟掉未 commit 的改動）"
     if sub == "clean" and re.search(r"\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)\b", args):
         return "clean -f（刪掉未追蹤的檔案）"
-    if sub == "branch" and (
-        re.search(r"\s-[a-zA-Z]*D", args)
-        or (re.search(r"\s--delete\b", args) and re.search(r"\s--force\b", args))
-    ):
-        return "branch -D（強制刪除可能未合併的分支）"
     if sub in ("checkout", "restore") and re.search(r"\s(?:--\s+)?\.(?=\s|$)", args):
-        return f"{sub} .（丟掉整個工作區的改動）"
+        staged_only = (
+            sub == "restore"
+            and re.search(r"\s(?:--staged|-S)\b", args)
+            and not re.search(r"\s(?:--worktree|-W)\b", args)
+        )
+        if not staged_only:
+            return f"{sub} .（丟掉整個工作區的改動）"
     return None
 
 
+def segments(command: str) -> list[str]:
+    """照 shell 的引號與 heredoc 把指令切成一段段簡單指令；heredoc 內文跟著它那一段。"""
+    out, cur, quote, heredocs = [], [], None, []
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if quote:
+            cur.append(c)
+            if c == "\\" and quote == '"' and i + 1 < len(command):
+                cur.append(command[i + 1])
+                i += 1
+            elif c == quote:
+                quote = None
+            i += 1
+            continue
+        if c == "\\" and i + 1 < len(command):
+            cur.append(command[i : i + 2])
+            i += 2
+            continue
+        if c in "'\"":
+            quote = c
+            cur.append(c)
+            i += 1
+            continue
+        h = re.match(r"<<-?\s*(['\"]?)(\w+)\1", command[i:])
+        if h:
+            heredocs.append(h.group(2))
+            cur.append(h.group(0))
+            i += len(h.group(0))
+            continue
+        if c == "\n" and heredocs:
+            j = i + 1
+            for word in heredocs:
+                end = re.compile(rf"^\s*{re.escape(word)}\s*$", re.M).search(command, j)
+                j = end.end() if end else len(command)
+            cur.append(command[i:j])
+            heredocs, i = [], j
+            continue
+        if c in ";&|()\n":
+            out.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    out.append("".join(cur))
+    return [s for s in out if s.strip()]
+
+
+TYPES = "feat|fix|refactor|test|docs|chore|ci|perf|build"
+SUBJECT = re.compile(rf"^(?:{TYPES})(?:\([^()\s]+\))?: \S")
+BANG = re.compile(r"^\w+(?:\([^()]*\))?!:")
+GIT_GENERATED = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\s*\2\b", re.S)
+MESSAGE = re.compile(
+    r"\s(?:-[a-zA-Z]*m|--message)(?:=|\s*)"
+    r"(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\s\"']+))"
+)
+
+
+def first_line(text: str) -> str:
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    return lines[0] if lines else ""
+
+
+def subject(args: str) -> str | None:
+    """字面看得到的 commit subject；看不到就回 None。"""
+    m = MESSAGE.search(args)
+    if m:
+        text = next(g for g in m.groups() if g is not None)
+        if not text.lstrip().startswith("$("):
+            return None if "$" in text else first_line(text)
+    if m or re.search(r"\s(?:-F|--file)(?:=|\s+)-(?=\s|$)", args):
+        h = HEREDOC.search(args)
+        if h:
+            line = first_line(h.group(3))
+            return None if not h.group(1) and "$" in line else line
+    return None
+
+
+def commit_problem(args: str) -> str | None:
+    s = subject(args)
+    if s is None or s.startswith(GIT_GENERATED):
+        return None
+    if BANG.match(s):
+        return f"'{s}' marks a breaking change with `!`. Drop the `!` and put `BREAKING CHANGE:` in the body, then commit again."
+    if not SUBJECT.match(s):
+        return (
+            f"'{s}' is not Conventional Commits. Rewrite the subject as `<type>(<scope>): <subject>` "
+            f"with type one of {TYPES.replace('|', ' | ')}, scope optional, one space after the colon, then commit again."
+        )
+    return None
+
+
+def verdict(decision: str, reason: str) -> dict:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }
+    }
+
+
 def decide(command: str) -> dict | None:
-    for m in GIT.finditer(command):
+    for seg in segments(command):
+        m = GIT_AT_START.match(seg)
+        if m and m.group(1) == "commit":
+            problem = commit_problem(" " + seg[m.end():])
+            if problem:
+                return verdict("deny", f"osyuu-harness: commit message {problem}")
+    for m in GIT_ANYWHERE.finditer(command):
         args = re.split(r"[;&|]", command[m.end():], maxsplit=1)[0]
         kind = classify(m.group(1), args)
         if kind:
-            return {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "ask",
-                    "permissionDecisionReason": f"osyuu-harness：{kind}難以收回，需要你確認。",
-                }
-            }
+            return verdict("ask", f"osyuu-harness：{kind}難以收回，需要你確認。")
     return None
 
 
