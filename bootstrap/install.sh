@@ -6,7 +6,7 @@
 #   sh <任意路徑>/bootstrap/install.sh          # --dry-run 可先看
 #
 # 全域規範不經這支腳本：它在 osyuu-harness 的 global-rules.md，由 SessionStart hook 注入，
-# 隨 /plugin update 更新。這支腳本不寫 ~/.claude/CLAUDE.md，那個檔留給本機自己的規則。
+# 重跑本腳本時更新。這支腳本不寫 ~/.claude/CLAUDE.md，那個檔留給本機自己的規則。
 #
 # clone 放哪都行——REPO 由腳本自己的位置推導。但 statusline.sh 走 symlink 指回這個 clone，
 # 搬了位置要重跑。
@@ -54,6 +54,12 @@ for m in osyuu/skills \
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
     if claude plugin marketplace add "${m}" >/dev/null 2>&1; then echo "已加入"; else echo "已存在或失敗（第 5 段會查實際狀態）"; fi
 done
+# **先刷新再 update。** plugin update 拿本機的 marketplace 副本比對；不刷新，
+# 副本再舊它也回報「已是最新」。
+printf '  刷新全部 marketplace ... '
+if [ -n "${DRY}" ]; then echo "(dry)"
+elif claude plugin marketplace update >/dev/null 2>&1; then echo "OK"
+else echo "失敗（下面的 update 可能拿舊資料比對）"; fi
 
 # --- 2. plugin --------------------------------------------------------------
 # claude-plugins-official 是內建 marketplace，不必先 add。
@@ -62,7 +68,17 @@ echo "[2/5] plugin"
 for p in ${PLUGINS}; do
     printf '  %s ... ' "${p}"
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
-    if claude plugin install "${p}" >/dev/null 2>&1; then echo "OK"; else echo "失敗（第 5 段會查實際狀態）"; fi
+    if ! claude plugin install "${p}" >/dev/null 2>&1; then echo "安裝失敗（第 5 段會查實際狀態）"; continue; fi
+    # install 對已裝的只回 OK、不升級；升級要另外 update。
+    _u=$(claude plugin update --json "${p}" 2>/dev/null || true)
+    _old=$(printf '%s' "${_u}" | sed -n 's/.*"oldVersion":"\([^"]*\)".*/\1/p')
+    _new=$(printf '%s' "${_u}" | sed -n 's/.*"newVersion":"\([^"]*\)".*/\1/p')
+    case "${_u}" in
+        *'"updateOutcome":"up_to_date"'*) echo "最新（${_new}）" ;;
+        *'"outcome":"ok"'*) echo "已更新 ${_old} → ${_new}（新 session 生效）" ;;
+        *) _msg=$(printf '%s' "${_u}" | sed -n 's/.*"message":"\([^"]*\)".*/\1/p')
+           echo "已裝，update 失敗：${_msg:-沒有輸出}" ;;
+    esac
 done
 
 # --- 3. symlink -------------------------------------------------------------
@@ -238,6 +254,42 @@ else
             echo "  ⚠  mattpocock-skills 沒有生效——整條工作流都在它那裡"
             echo "     （/ask-matt 路線圖、grilling、to-spec、implement、code-review）。" ;;
     esac
+
+    # **多出來的也是漂移。** 清單拿掉一支，install 不會替你移除：它仍然載入、description
+    # 仍佔清單預算，畫面上沒有任何訊號。只列不移除——那台機器可能是刻意多裝的，而移除收不回。
+    # 只讀「Installed plugins:」段：其後的 Built-in 段不歸清單管，讀進來會全部誤報。
+    _extra=$(printf '%s\n' "${_list}" | awk '
+        /^Installed plugins:/ { on=1; next }
+        /^[^ ]/ { on=0 }
+        on && /❯/ { name=$2 }
+        on && /Scope:/ && name { print name, $2; name="" }')
+    _n_extra=0
+    while read -r _name _scope; do
+        [ -n "${_name}" ] || continue
+        case "
+${PLUGINS}
+" in *"
+${_name}
+"*) continue ;; esac
+        # project／local scope 歸該專案決定，只提一下，不算漂移。
+        if [ "${_scope}" != user ]; then
+            echo "  ·  ${_name}（${_scope} scope，歸裝它的專案管；要移除就到那個專案跑 claude plugin uninstall -s ${_scope} ${_name}）"
+            continue
+        fi
+        if [ "${_n_extra}" -eq 0 ]; then
+            echo "  ⚠  裝了但不在清單上（清單拿掉的、或這台刻意多裝的）："
+        fi
+        _n_extra=$((_n_extra + 1))
+        echo "      ${_name}  → claude plugin uninstall ${_name}"
+    done <<EOF
+${_extra}
+EOF
+    # 讀不到清單時沒有多餘的可列，但那不是「沒有多餘的」。
+    if ! printf '%s\n' "${_list}" | grep -q '^Installed plugins:'; then
+        echo "  ✗ 讀不到 claude plugin list，清單外的 plugin 沒檢查"
+    elif [ "${_n_extra}" -eq 0 ]; then
+        echo "  ✓ 沒有清單外的 user scope plugin"
+    fi
 
     # **全域規範指名的 skill 還在不在。** 上游改名時 Skill 工具呼叫會報錯，但規範
     # 的散文不會——它只是叫使用者打一個不存在的指令。而那份檔案每個 session 都載入。

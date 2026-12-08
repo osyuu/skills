@@ -8,22 +8,21 @@ review、診斷、原型、交接都在那裡。**這個 marketplace 只放那�
 
 ## 安裝
 
-必裝的是 `mattpocock-skills`，這裡的都是疊在它上面的選配：
-
+```sh
+git clone https://github.com/osyuu/skills <任意路徑>
+sh <任意路徑>/bootstrap/install.sh
 ```
-/plugin install mattpocock-skills@claude-plugins-official
 
-/plugin marketplace add osyuu/skills
-/plugin install osyuu-harness@osyuu              # hooks，需要 uv
-```
+plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝缺的、更新已裝的，
+並列出清單外多出來的。細節見 [`bootstrap/README.md`](./bootstrap/README.md)。
 
 ## Hooks（`osyuu-harness`）
 
 | | |
 |---|---|
-| `git_gate` | 難以收回的 git 動作先問你：push（含強制、刪遠端 ref）、`reset --hard`、`clean -f`、`branch -D`、`checkout .`／`restore .` |
+| `git_gate` | 救不回來的 git 動作先問你：push（含強制、刪遠端 ref）、`reset --hard`、`clean -f`、`checkout .`／`restore .`。commit message 不符 Conventional Commits 就擋下並說明改法。其餘 git 一律放行 |
 | `agent_model_gate` | sub-agent 不跑 Fable：明確指定、或主對話是 Fable 時沒指定 model／開 fork，都擋下並說明改法 |
-| `session_context` | session 開始時注入全域規範（`harness/global-rules.md`），並把 git 狀態（分支、是否預設分支、領先落後、未 commit 數）當事實交給模型 |
+| `session_context` | session 開始時注入全域規範（`harness/global-rules.md`） |
 
 hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
 
@@ -31,5 +30,5 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 
 ## 用之前
 
-`/plugin update` 要手動跑，開新 session 不會自動拉；而 skill 全文是在被叫用的那一刻抓進
-對話的，所以改完要開新 session 或重新叫一次才會生效。
+更新不會自己發生：開新 session 不會拉新版，要重跑 `install.sh`。而 skill 全文是在被叫用的
+那一刻抓進對話的，所以更新後要開新 session 或重新叫一次才會生效。
