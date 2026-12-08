@@ -23,7 +23,7 @@ review、診斷、原型、交接都在那裡。**這個 marketplace 只放那�
 |---|---|
 | `git_gate` | 難以收回的 git 動作先問你：push（含強制、刪遠端 ref）、`reset --hard`、`clean -f`、`branch -D`、`checkout .`／`restore .` |
 | `agent_model_gate` | sub-agent 不跑 Fable：明確指定、或主對話是 Fable 時沒指定 model／開 fork，都擋下並說明改法 |
-| `session_context` | session 開始時把 git 狀態（分支、是否預設分支、領先落後、未 commit 數）當事實交給模型 |
+| `session_context` | session 開始時注入全域規範（`harness/global-rules.md`），並把 git 狀態（分支、是否預設分支、領先落後、未 commit 數）當事實交給模型 |
 
 hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
 

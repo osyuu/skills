@@ -5,10 +5,11 @@
 #   git clone https://github.com/osyuu/skills <任意路徑>
 #   sh <任意路徑>/bootstrap/install.sh          # --dry-run 可先看
 #
-# clone 放哪都行——REPO 由腳本自己的位置推導。但**位置一旦定了就不能搬**：
-# CLAUDE.md 與 statusline.sh 走 symlink 指回這個 clone，不是複製。複製會產生第二份，
-# 而兩份不同時跑的是部署那份、改的是來源那份，畫面上沒有任何差別。代價是懸空的 symlink
-# 等於全域規範整份消失，而且是靜默的。
+# 全域規範不經這支腳本：它在 osyuu-harness 的 global-rules.md，由 SessionStart hook 注入，
+# 隨 /plugin update 更新。這支腳本不寫 ~/.claude/CLAUDE.md，那個檔留給本機自己的規則。
+#
+# clone 放哪都行——REPO 由腳本自己的位置推導。但 statusline.sh 走 symlink 指回這個 clone，
+# 搬了位置要重跑。
 set -eu
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -66,7 +67,7 @@ done
 
 # --- 3. symlink -------------------------------------------------------------
 echo
-echo "[3/5] 全域規範與 statusline（symlink）"
+echo "[3/5] statusline（symlink）與舊版全域規範連結"
 link() {
     src="$1"; dst="$2"
     if [ -L "${dst}" ]; then
@@ -98,8 +99,21 @@ link() {
         echo "  ${dst} -> ${src}"
     fi
 }
-link "${REPO}/bootstrap/CLAUDE.md" "${DEST}/CLAUDE.md"
 link "${REPO}/bootstrap/statusline.sh" "${DEST}/statusline.sh"
+
+# **舊版留下的 CLAUDE.md symlink 要拿掉。** 它指向已不存在的 bootstrap/CLAUDE.md，
+# 懸空時 Claude Code 讀不到也不報錯；不懸空則是跟 hook 注入重複的第二份規範。
+_old="${DEST}/CLAUDE.md"
+if [ -L "${_old}" ]; then
+    case "$(readlink "${_old}")" in
+        "${REPO}"/*)
+            echo "  ${_old} 是舊版指回本 repo 的 symlink，移除（規範改由 osyuu-harness 注入）"
+            run rm "${_old}" ;;
+    esac
+elif [ -s "${_old}" ]; then
+    echo "  ⚠  ${_old} 是有內容的實體檔。規範已由 osyuu-harness 注入，"
+    echo "     這個檔若是舊版全域規範的複本，兩份會同時載入——看過後自行清空或只留本機規則。"
+fi
 
 # --- 4. settings merge ------------------------------------------------------
 echo
@@ -224,15 +238,14 @@ else
             echo "  ⚠  mattpocock-skills 沒有生效——整條工作流都在它那裡"
             echo "     （/ask-matt 路線圖、grilling、to-spec、implement、code-review）。" ;;
     esac
-    if [ -L "${DEST}/CLAUDE.md" ]; then echo "  ✓ CLAUDE.md 是 symlink"; else echo "  ✗ ${DEST}/CLAUDE.md 不是 symlink"; fi
 
-    # **CLAUDE.md 指名的 skill 還在不在。** 上游改名時 Skill 工具呼叫會報錯，但 CLAUDE.md
+    # **全域規範指名的 skill 還在不在。** 上游改名時 Skill 工具呼叫會報錯，但規範
     # 的散文不會——它只是叫使用者打一個不存在的指令。而那份檔案每個 session 都載入。
     # （量過：那套 skill 幾個月內 11 支有 7 支改過名，而官方 marketplace 釘不了版本。）
     _dead=""
     # 只認反引號包住的 slash command 與限定名——裸的 `/xxx` 會抓到路徑
     # （`conventions/comments.md`、`build/test/run`），那種誤報會讓人學會忽略整段。
-    for n in $(grep -oE '`/[a-z][a-z-]+`|mattpocock-skills:[a-z][a-z-]+' "${REPO}/bootstrap/CLAUDE.md" 2>/dev/null \
+    for n in $(grep -oE '`/[a-z][a-z-]+`|mattpocock-skills:[a-z][a-z-]+' "${REPO}/harness/global-rules.md" 2>/dev/null \
                | tr -d '`' | sed 's|^mattpocock-skills:||; s|^/||' | sort -u); do
         case "${n}" in
             plugin|tasks|clear|compact|config|help|artifacts|loop|init) continue ;;
@@ -240,11 +253,11 @@ else
         find "${DEST}/plugins/cache" -type d -name "${n}" 2>/dev/null | grep -q . || _dead="${_dead} ${n}"
     done
     if [ -n "${_dead}" ]; then
-        echo "  ⚠  CLAUDE.md 指名但找不到的 skill（可能上游改名了）："
+        echo "  ⚠  全域規範指名但找不到的 skill（可能上游改名了）："
         for d in ${_dead}; do echo "      ${d}"; done
         echo "     散文路線圖的死指標不會報錯，只會叫你打一個不存在的指令。"
     else
-        echo "  ✓ CLAUDE.md 指名的 skill 都存在"
+        echo "  ✓ 全域規範指名的 skill 都存在"
     fi
 fi
 

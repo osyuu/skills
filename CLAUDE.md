@@ -4,8 +4,8 @@ Osyuu's personal Claude Code marketplace. It holds only what `mattpocock-skills`
 
 ## New machine
 
-`bootstrap/` is the single source of truth for the global environment: marketplaces, the plugin list, `~/.claude/CLAUDE.md`, the statusline, the settings fragment. On a new machine, clone and run `sh bootstrap/install.sh`.
-**`~/.claude/CLAUDE.md` is a symlink back to `bootstrap/CLAUDE.md`**: editing it edits this repo, and it reaches other machines only once committed. Details in `bootstrap/README.md`.
+`bootstrap/` sets up a machine: marketplaces, the plugin list, the statusline, the settings fragment. On a new machine, clone and run `sh bootstrap/install.sh`. Details in `bootstrap/README.md`.
+**The user's global rules live in `harness/global-rules.md`**, injected at session start by `session_context`; machines get them through `/plugin update`, so only what is pushed reaches them. `~/.claude/CLAUDE.md` stays machine-local. The hook's `additionalContext` is capped at 10,000 characters, rules and git facts together.
 
 ## Hooks
 

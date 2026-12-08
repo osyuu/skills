@@ -5,20 +5,18 @@ git clone https://github.com/osyuu/skills <任意路徑>   # 路徑自己挑，�
 sh <任意路徑>/bootstrap/install.sh                  # --dry-run 可先看
 ```
 
-裝好 marketplace 與 plugin 清單，把全域規範與 statusline 接成 symlink，合併 settings。
+裝好 marketplace 與 plugin 清單，把 statusline 接成 symlink，合併 settings。
+全域規範不在這裡：它在 `harness/global-rules.md`，由 `osyuu-harness` 的 SessionStart hook 注入，
+`/plugin update` 只拿得到已推上去的版本。`~/.claude/CLAUDE.md` 留給本機自己的規則。
 idempotent，可重跑。
 
-## 為什麼是 symlink
+## 為什麼全域規範不用 symlink
 
-`CLAUDE.md` 與 `statusline.sh` **symlink 指回這個 clone**，不複製。複製會產生第二份，
-而兩份不同時**跑的是部署那份、改的是來源那份，畫面上沒有任何差別**——安裝器「已存在就
-不覆蓋」正是這個坑的入口。symlink 之後 `git pull` 就是更新，改哪一邊都是同一個檔。
+symlink 讓全域規範跟著 clone 的分支走：切到 feature 分支改到一半，所有 session 讀的就是半成品。
+clone 一搬或刪，規範整份消失且不報錯；Edit/Write 工具不寫穿 symlink；Cowork 直接跳過
+symlink 的 `~/.claude/CLAUDE.md`。改由 plugin 注入後，只有推上去的版本會到各台機器。
 
-**代價：這個 clone 不能刪或搬。** 懸空的 symlink 等於全域規範整份消失，而且是靜默的
-（Claude Code 讀不到就當作沒有）。搬過位置就重跑一次 install.sh。
-
-**維護方向**：編輯 `~/.claude/CLAUDE.md` 就是編輯 `bootstrap/CLAUDE.md`，記得 commit，
-否則別台機器 pull 不到。
+`statusline.sh` 仍是 symlink，**這個 clone 搬過位置就重跑一次 install.sh**。
 
 ## settings 的合併規則
 
