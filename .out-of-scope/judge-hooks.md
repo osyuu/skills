@@ -2,9 +2,9 @@
 
 A **judge** is a hook that uses grep, thresholds or conf to decide "is it done" or "is it good" (a Stop hook checking tests ran, a grep for banned calls, a comment budget). `harness/` admits only **gates**: a condition a machine can decide, whose outcome does not depend on how good the code is.
 
-- **Hard-to-undo actions** ask first (`git push`, `reset --hard`, etc.). Asking ends it.
-- **Settings as facts** (a sub-agent's model). Changing one parameter passes it.
-- **Injected facts** (git state at session start). Blocks nothing.
+- **Unrecoverable actions** ask first (`git push`, `reset --hard`, etc.; not what reflog recovers). Asking ends it.
+- **Settings and formats as facts** (a sub-agent's model, a commit subject's Conventional Commits shape). Changing one parameter passes it; whether the message is good stays the model's call.
+- **Injected rules** (the global rules at session start). Blocks nothing.
 
 Classifying a new hook: if passing it means changing a parameter or asking a human, it is a gate; if it means rewriting code, it is a judge.
 

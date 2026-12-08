@@ -42,7 +42,7 @@ Applies to every project. Project-specific architecture and conventions go in th
 - Commit or push only when the user explicitly asks.
 - To change anything on the default branch, cut a new branch first.
 - Commit messages in English, briefly stating "why".
-- Follow **Conventional Commits**: `<type>(<scope>): <subject>`. `type` is one of `feat | fix | refactor | test | docs | chore | ci | perf | build`; `scope` is optional, by changed area. Imperative subject.
+- Follow **Conventional Commits**: `<type>(<scope>): <subject>`. `type` is one of `feat | fix | refactor | test | docs | chore | ci | perf | build`; `scope` is optional, by changed area. Imperative subject. (`harness/hooks/git_gate.py` holds a copy of the type list; change both.)
 - A breaking change **always carries `BREAKING CHANGE:` in the body**, never the `!` shorthand.
 - Before a large refactor, clear dead code / unused imports in a separate commit, then start the real change.
 - **Commits during development are checkpoints, not delivery units.** Before pushing, tidy once: squash into logical units, rewrite messages. **Only tree-preserving operations**: afterwards `git diff <pre-tidy hash> HEAD` must be empty.
