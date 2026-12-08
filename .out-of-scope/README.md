@@ -1,16 +1,14 @@
 # .out-of-scope
 
-否決過的路，一篇一條，附理由與觸發重審的條件。
+Rejected paths, one per file, with the reason and the conditions to reconsider.
 
-**只記結論會讓人再走一遍。** 這些決定多半是量過、試過、或踩過之後才收掉的，
-而下一個 session（或下一個人）看到的只有「現在沒有這個東西」——那跟「還沒做」
-長得一模一樣，於是同一條路會被重新提案、重新實作、重新否決。
+**A bare conclusion gets walked again.** Most of these decisions were closed after measuring, trying or getting burned, and the next session (or person) sees only "this thing doesn't exist", which looks identical to "not built yet". So the same path gets proposed, built and rejected again.
 
-每篇的形狀：
+Shape of each file:
 
-- 標題一句話講清楚**否決的是什麼**（不是「為什麼」）。
-- `## 為什麼不做` —— 理由要帶得走：量到的數字、衝突的機制、成本落在誰身上。
-- `## 觸發重審的條件` —— 什麼情況下這個決定應該被推翻。沒有就寫「無」。
-- `## 先前的提議` —— 誰在什麼時候提過，含當時的脈絡。
+- A one-line title stating **what is rejected** (not why).
+- `## Why this is out of scope`: a reason that travels: measured numbers, conflicting mechanisms, who bears the cost.
+- `## Conditions to reconsider`: what would overturn the decision. Write "none" if nothing would.
+- `## Prior requests`: who proposed it, with the context at the time. No dates: git history has them.
 
-格式沿用 mattpocock 的 `.out-of-scope/`（`Why this is out of scope` + `Prior requests`）。
+The format follows mattpocock's `.out-of-scope/` (`Why this is out of scope` + `Prior requests`).

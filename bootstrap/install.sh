@@ -18,14 +18,10 @@ DRY=""
 # **這份清單只有一份。** 安裝段與驗證段各抄一份時兩邊會分頭漂，而漂掉的那支正好是
 # 「裝了但沒驗」或「驗了但沒裝」——兩種都不出聲。
 PLUGINS="mattpocock-skills@claude-plugins-official
-frontend-design@claude-plugins-official
-swift-lsp@claude-plugins-official
-osyuu-skills@osyuu
-flutter-dart-code-review@osyuu
-xcode-ios-pitfalls@osyuu
 vgv-ai-flutter-plugin@very-good-claude-code-marketplace
 flutter-all@flutter-claude-code
-ui-ux-pro-max@ui-ux-pro-max-skill"
+ui-ux-pro-max@ui-ux-pro-max-skill
+osyuu-harness@osyuu"
 
 [ "${1:-}" = "--dry-run" ] && DRY=1 && echo "== DRY RUN：只印不做 =="
 
@@ -35,6 +31,13 @@ run() { if [ -n "${DRY}" ]; then echo "  \$ $*"; else "$@"; fi; }
 # 十三次無差別的失敗訊息說不出真正的原因。
 if ! command -v claude >/dev/null 2>&1; then
     echo "✗ 找不到 claude 指令。先裝 Claude Code，或確認它在 PATH 裡。"
+    exit 1
+fi
+
+# osyuu-harness 的 hook 與下面的 settings 合併都走 uv。只提示不代裝：
+# 代裝等於 bootstrap 自己去網路抓安裝腳本來執行。
+if ! command -v uv >/dev/null 2>&1; then
+    echo "✗ 找不到 uv。先裝 uv（https://docs.astral.sh/uv/），再重跑本腳本。"
     exit 1
 fi
 
@@ -106,8 +109,8 @@ echo "[4/5] settings.json（合併，不覆蓋 enabledPlugins / extraKnownMarket
 # **這段失敗不可以殺掉第 5 段。** 壞掉的 settings.json 會讓 json.load 拋例外，
 # 而 set -e 會讓整支腳本止在這裡——此時 symlink 已經建好，狀態是半完成，
 # 而使用者只看到一段 traceback、看不到任何驗證結果。所以 python 自己吞例外，
-# 並且整段用 || true 收尾。
-DRY="${DRY}" DEST="${DEST}" REPO="${REPO}" python3 - <<'PYEOF' || true
+# 並且整段用 || true 收尾。uv 本身失敗（例如抓不到 Python）也落在同一個 || true。
+DRY="${DRY}" DEST="${DEST}" REPO="${REPO}" uv run --quiet --no-project python - <<'PYEOF' || true
 import json, os, sys
 
 dry = bool(os.environ.get("DRY"))
