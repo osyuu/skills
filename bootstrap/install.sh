@@ -19,7 +19,6 @@ DRY=""
 # 「裝了但沒驗」或「驗了但沒裝」——兩種都不出聲。
 PLUGINS="mattpocock-skills@claude-plugins-official
 vgv-ai-flutter-plugin@very-good-claude-code-marketplace
-flutter-all@flutter-claude-code
 ui-ux-pro-max@ui-ux-pro-max-skill
 osyuu-harness@osyuu"
 
@@ -49,7 +48,6 @@ echo
 echo "[1/5] marketplace"
 for m in osyuu/skills \
          VeryGoodOpenSource/very_good_claude_marketplace \
-         cleydson/flutter-claude-code \
          nextlevelbuilder/ui-ux-pro-max-skill; do
     printf '  %s ... ' "${m}"
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
