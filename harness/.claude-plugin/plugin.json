@@ -1,0 +1,5 @@
+{
+  "name": "osyuu-harness",
+  "description": "Hooks that only gate what a machine can decide and can't undo (git push and destructive git commands, sub-agent model choice) and hand the model facts at session start. Never judges whether work is done or good.",
+  "version": "0.1.0"
+}

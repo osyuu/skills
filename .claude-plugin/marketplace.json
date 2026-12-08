@@ -6,36 +6,13 @@
   },
   "metadata": {
     "description": "Osyuu's personal Claude Code skills",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "plugins": [
     {
-      "name": "flutter-dart-code-review",
-      "description": "Flutter/Dart review checklist for what a general review walks past: accessibility, localization, widget idioms, rebuild and list performance, tests, dependencies. Reports findings by severity with a coverage record.",
-      "source": "./",
-      "strict": false,
-      "skills": [
-        "./skills/engineering/flutter-dart-code-review"
-      ]
-    },
-    {
-      "name": "xcode-ios-pitfalls",
-      "description": "Xcode silent failures: BUILD SUCCEEDED or green tests, then an entitlement quietly does nothing or a stale build is what runs. Signing, bundle identity, DerivedData, simulator state.",
-      "source": "./",
-      "strict": false,
-      "skills": [
-        "./skills/engineering/xcode-ios-pitfalls"
-      ]
-    },
-    {
-      "name": "osyuu-skills",
-      "description": "Stack-agnostic skills: release-assets ships the non-code deliverables (release notes, store screenshots, changelog, version bump); writing-standalone-skills drafts Matt Pocock-style skills whose product runs without any plugin or workflow artefacts.",
-      "source": "./",
-      "strict": false,
-      "skills": [
-        "./skills/engineering/release-assets",
-        "./skills/engineering/writing-standalone-skills"
-      ]
+      "name": "osyuu-harness",
+      "description": "Hooks that gate only what a machine can decide and can't undo (git push and destructive git commands ask first; sub-agents never run Fable) and give the model git facts at session start. Never judges whether work is done or good. Needs uv.",
+      "source": "./harness"
     }
   ]
 }
