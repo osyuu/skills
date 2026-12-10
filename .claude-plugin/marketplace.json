@@ -8,11 +8,22 @@
     "description": "Osyuu's personal Claude Code skills",
     "version": "2.2.0"
   },
+  "allowCrossMarketplaceDependenciesOn": [
+    "claude-plugins-official"
+  ],
   "plugins": [
     {
       "name": "osyuu-harness",
-      "description": "Hooks that gate only what a machine can decide: git push and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good. Needs uv.",
+      "description": "Hooks that gate only what a machine can decide: git push and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good. Installs mattpocock-skills and ui-ux-pro-max as dependencies. Needs uv.",
       "source": "./harness"
+    },
+    {
+      "name": "ui-ux-pro-max",
+      "description": "Re-listed from nextlevelbuilder/ui-ux-pro-max-skill so it updates with this marketplace; a dependency of osyuu-harness.",
+      "source": {
+        "source": "github",
+        "repo": "nextlevelbuilder/ui-ux-pro-max-skill"
+      }
     }
   ]
 }

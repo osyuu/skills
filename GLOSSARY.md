@@ -1,9 +1,9 @@
 # Glossary
 
-**Harness**: the `osyuu-harness` plugin. It acts while a session runs: it injects the global rules and gates what a machine can decide. It does not install, update or remove plugins.
+**Harness**: the `osyuu-harness` plugin. It acts while a session runs: it injects the global rules and gates what a machine can decide. Its manifest declares `mattpocock-skills` and `ui-ux-pro-max` as dependencies, so installing it installs them. It does not update or remove plugins.
 _Avoid_: using "harness" for the whole repo or for the plugin list.
 
-**Bootstrap**: `bootstrap/install.sh` and what it owns. It syncs a machine to the repo: marketplaces, the plugin list, updates, the statusline and the settings fragment. Rerunning it is how a machine gets new versions.
+**Bootstrap**: `bootstrap/install.sh` and what it owns. It syncs a machine to the repo: marketplaces, the plugin list, updates, the statusline and the settings fragment. It turns on `autoUpdate` for the third-party marketplaces so new versions arrive without it; rerunning it updates the listed plugins at once.
 
 **Plugin list**: the `PLUGINS` variable in `bootstrap/install.sh`, the one record of which user-scope plugins a machine should have. Project-scope plugins belong to their project and are only reported.
 
