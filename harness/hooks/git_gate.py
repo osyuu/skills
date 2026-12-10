@@ -4,14 +4,15 @@
 # ///
 """PreToolUse(Bash)：救不回來的 git 動作先問使用者；commit message 格式不對就擋。
 
-問（`ask`，使用者按一下就過）：push（對外），以及丟掉未 commit 改動的 reset --hard、
+問（`ask`，使用者按一下就過）：覆寫或刪除遠端歷史的 push（強制 push、刪遠端 ref），
+以及丟掉未 commit 改動的 reset --hard、
 clean -f、checkout/restore 整個工作區。寧可誤問，不可漏問：整條指令照字面掃，引號裡的也算。
-其餘 git 一律放行。
+一般 push 放行：推錯了能再推 revert 或刪掉 branch。其餘 git 一律放行。
 
 擋（`deny`，改 message 就過）：subject 不符全域規範的 Conventional Commits。
 寧可漏擋，不可誤擋：只認在指令開頭位置的 `git commit`，只認字面看得到的 message
 （-m、heredoc）；帶 `$` 的、-F 檔案、開編輯器都放行。只查格式，不查英文或「why」。
-同一條指令裡 deny 優先於 ask：先問了 push，按下去會連格式不對的 commit 一起跑。
+同一條指令裡 deny 優先於 ask：先問了強制 push，按下去會連格式不對的 commit 一起跑。
 """
 
 import json
@@ -26,12 +27,12 @@ GIT_ANYWHERE = re.compile(r"(?:^|[\s;&|()`$\"'])git" + GIT_OPTS)
 GIT_AT_START = re.compile(r"^\s*(?:\w+=\S*\s+)*git" + GIT_OPTS)
 
 
-def push_kind(args: str) -> str:
+def push_kind(args: str) -> str | None:
     if re.search(r"\s(?:-f|--force(?:-with-lease)?(?:=\S+)?|--mirror)\b|\s\+\S", args):
         return "強制 push（會覆寫遠端歷史）"
     if re.search(r"\s(?:-d|--delete)\b|\s:\S", args):
         return "刪除遠端 ref"
-    return "push（對外動作）"
+    return None
 
 
 def classify(sub: str, args: str) -> str | None:

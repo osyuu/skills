@@ -48,5 +48,5 @@ plugin CLI 管），唯一的例外是第三方 marketplace 的 `autoUpdate`，�
 install.sh 驗不到 session 裡的事。harness 裝好或更新後，開新 session 照這三項看：
 
 1. 問模型上下文裡有沒有 osyuu-harness 的全域規範。
-2. 叫它跑 `echo "git push"`：要跳出「osyuu-harness：push（對外動作）難以收回」的確認框。
+2. 叫它跑 `echo "git push --force"`：要跳出「osyuu-harness：強制 push（會覆寫遠端歷史）難以收回」的確認框；`echo "git push"` 則直接放行。
 3. 叫它用 `model: fable` 開一個 sub-agent：要被擋下並說明改法。

@@ -1,6 +1,6 @@
 {
   "name": "osyuu-harness",
-  "description": "Hooks that gate only what a machine can decide: git push and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good.",
+  "description": "Hooks that gate only what a machine can decide: force pushes, remote ref deletions and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good.",
   "dependencies": [
     "mattpocock-skills@claude-plugins-official",
     "ui-ux-pro-max"
