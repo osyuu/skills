@@ -167,6 +167,7 @@ except Exception as e:
     sys.exit(0)
 
 changed = []
+conflicts = []
 
 def same(a, b):
     # 路徑用展開後的形式比：`~/.claude/x` 與 `/Users/me/.claude/x` 是同一個目標，
@@ -176,7 +177,7 @@ def same(a, b):
     return a == b
 
 def note_conflict(path, mine, theirs):
-    changed.append(f"  ! {path}: 本機 {mine!r} vs 來源 {theirs!r} —— 保留本機，要換自己改")
+    conflicts.append(f"  ! {path}: 本機 {mine!r} vs 來源 {theirs!r} —— 保留本機，要換自己改")
 
 for k, v in frag.items():
     if k not in cur:
@@ -196,6 +197,9 @@ for k, v in frag.items():
     elif not same(cur[k], v):
         note_conflict(k, cur[k], v)
 
+# 衝突只印不寫：只有衝突時沒有任何東西要寫，印「已寫入」會讓人以為衝突也被處理了。
+if conflicts:
+    print("\n".join(conflicts))
 if not changed:
     print("  無變更")
 else:
