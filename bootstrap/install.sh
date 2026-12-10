@@ -19,7 +19,7 @@ DRY=""
 # **這份清單只有一份。** 安裝段與驗證段各抄一份時兩邊會分頭漂，而漂掉的那支正好是
 # 「裝了但沒驗」或「驗了但沒裝」——兩種都不出聲。
 # osyuu-harness 把 mattpocock-skills 與 ui-ux-pro-max 宣告成依賴，裝它就會帶進來；
-# 這裡照列，第 2 段才會替它們 update、第 5 段才驗得到。
+# 這裡照列，第 2 段才會替它們 update、第 6 段才驗得到。
 PLUGINS="osyuu-harness@osyuu
 mattpocock-skills@claude-plugins-official
 ui-ux-pro-max@osyuu
@@ -53,7 +53,7 @@ echo "目標：${DEST}"
 echo
 
 # --- 1. marketplace ---------------------------------------------------------
-echo "[1/5] marketplace"
+echo "[1/6] marketplace"
 # **已登記的不重 add**：對既有 marketplace 再 add 會改寫它的 settings 條目，把 autoUpdate 洗掉。
 _known=$(claude plugin marketplace list 2>/dev/null || true)
 for entry in ${MARKETPLACES}; do
@@ -61,7 +61,7 @@ for entry in ${MARKETPLACES}; do
     printf '  %s ... ' "${m}"
     if printf '%s\n' "${_known}" | grep -qF "(${m})"; then echo "已登記"; continue; fi
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
-    if claude plugin marketplace add "${m}" >/dev/null 2>&1; then echo "已加入"; else echo "已存在或失敗（第 5 段會查實際狀態）"; fi
+    if claude plugin marketplace add "${m}" >/dev/null 2>&1; then echo "已加入"; else echo "已存在或失敗（第 6 段會查實際狀態）"; fi
 done
 # **先刷新再 update。** plugin update 拿本機的 marketplace 副本比對；不刷新，
 # 副本再舊它也回報「已是最新」。
@@ -73,7 +73,7 @@ else echo "失敗（下面的 update 可能拿舊資料比對）"; fi
 # --- 2. plugin --------------------------------------------------------------
 # claude-plugins-official 是內建 marketplace，不必先 add。
 echo
-echo "[2/5] plugin"
+echo "[2/6] plugin"
 # ui-ux-pro-max 改由 osyuu marketplace 提供。舊機器上原 marketplace 的那份不拿掉，
 # 兩份會同時載入、skill 名稱相撞，而且沒有任何錯誤訊息。
 if claude plugin list 2>/dev/null | grep -qF "ui-ux-pro-max@ui-ux-pro-max-skill"; then
@@ -84,7 +84,7 @@ fi
 for p in ${PLUGINS}; do
     printf '  %s ... ' "${p}"
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
-    if ! claude plugin install "${p}" >/dev/null 2>&1; then echo "安裝失敗（第 5 段會查實際狀態）"; continue; fi
+    if ! claude plugin install "${p}" >/dev/null 2>&1; then echo "安裝失敗（第 6 段會查實際狀態）"; continue; fi
     # install 對已裝的只回 OK、不升級；升級要另外 update。
     _u=$(claude plugin update --json "${p}" 2>/dev/null || true)
     _old=$(printf '%s' "${_u}" | sed -n 's/.*"oldVersion":"\([^"]*\)".*/\1/p')
@@ -99,7 +99,7 @@ done
 
 # --- 3. symlink -------------------------------------------------------------
 echo
-echo "[3/5] statusline（symlink）與舊版全域規範連結"
+echo "[3/6] statusline（symlink）與舊版全域規範連結"
 link() {
     src="$1"; dst="$2"
     if [ -L "${dst}" ]; then
@@ -149,8 +149,8 @@ fi
 
 # --- 4. settings merge ------------------------------------------------------
 echo
-echo "[4/5] settings.json（合併，不覆蓋 enabledPlugins；extraKnownMarketplaces 只開 autoUpdate）"
-# **這段失敗不可以殺掉第 5 段。** 壞掉的 settings.json 會讓 json.load 拋例外，
+echo "[4/6] settings.json（合併，不覆蓋 enabledPlugins；extraKnownMarketplaces 只開 autoUpdate）"
+# **這段失敗不可以殺掉後面兩段。** 壞掉的 settings.json 會讓 json.load 拋例外，
 # 而 set -e 會讓整支腳本止在這裡——此時 symlink 已經建好，狀態是半完成，
 # 而使用者只看到一段 traceback、看不到任何驗證結果。所以 python 自己吞例外，
 # 並且整段用 || true 收尾。uv 本身失敗（例如抓不到 Python）也落在同一個 || true。
@@ -248,11 +248,79 @@ else:
             print(f"  ✗ 寫入失敗：{e}")
 PYEOF
 
-# --- 5. 驗證 ----------------------------------------------------------------
+# --- 5. MCP server ----------------------------------------------------------
+echo
+echo "[5/6] MCP server（user scope；缺的才加，既有的不改）"
+# user scope 的 server 存在 .claude.json，不在 settings.json。那個檔 Claude Code 執行中會改寫，
+# 所以這裡只讀它來比對，寫入一律走 claude mcp add-json。
+# 失敗同樣不可以殺掉第 6 段，理由同第 4 段。
+DRY="${DRY}" REPO="${REPO}" uv run --quiet --no-project python - <<'PYEOF' || true
+import json, os, subprocess, sys
+
+dry = bool(os.environ.get("DRY"))
+frag_path = os.path.join(os.environ["REPO"], "bootstrap", "mcp.fragment.json")
+
+try:
+    frag = json.load(open(frag_path, encoding="utf-8"))
+except Exception as e:
+    print(f"  ✗ 讀不到片段 {frag_path}：{e}")
+    print("    這段跳過，MCP server 未處理。")
+    sys.exit(0)
+
+# .claude.json 不在 DEST 底下：沒設 CLAUDE_CONFIG_DIR 時它在家目錄，而不是 ~/.claude/ 裡。
+# 改用 DEST 會讀到不存在的檔，每次都把所有 server 當成缺的。
+cfg_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+claude_json = os.path.join(cfg_dir, ".claude.json") if cfg_dir else os.path.expanduser("~/.claude.json")
+# 檔案不存在是全新機器，等於沒有任何 server；存在卻讀不了就不能當成空的，
+# 否則每個 server 都會被當成缺的去 add，蓋掉本機設定。
+if not os.path.exists(claude_json):
+    servers = {}
+else:
+    try:
+        servers = json.load(open(claude_json, encoding="utf-8")).get("mcpServers")
+    except Exception as e:
+        print(f"  ✗ {claude_json} 讀不了（{e}），這段跳過。")
+        sys.exit(0)
+    # 沒有這個鍵才等於空；其他型別（包括空 list）都不是可以放心當成空的狀態。
+    if servers is None:
+        servers = {}
+    elif not isinstance(servers, dict):
+        print(f"  ✗ {claude_json} 的 mcpServers 不是物件，這段跳過。")
+        sys.exit(0)
+
+for name, spec in frag.items():
+    local_spec = servers.get(name)
+    if local_spec is None:
+        if dry:
+            print(f"  (dry) 會加入 {name}")
+            continue
+        r = subprocess.run(["claude", "mcp", "add-json", "-s", "user", name, json.dumps(spec)],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            print(f"  + {name}（需要登入的話，在 session 裡跑 /mcp）")
+        else:
+            print(f"  ✗ {name} 加入失敗：{(r.stderr or r.stdout).strip()[:200]}")
+        continue
+    # 本機的值一律不印：url、args、env 都可能帶金鑰。只印鍵名與片段的值。
+    diff = [k for k, v in spec.items() if local_spec.get(k) != v]
+    for k in diff:
+        print(f"  ! {name}.{k}: 本機的值與來源 {spec[k]!r} 不同 —— 保留本機，要換自己改")
+    if not diff:
+        print(f"  {name} 已存在")
+
+extra = sorted(set(servers) - set(frag))
+if extra:
+    # 這台加的，或從片段拿掉但這台還留著的；分不出來，所以只列不移除。
+    print("  ·  片段外的 user scope server（這台加的，或已從片段拿掉）：")
+    for n in extra:
+        print(f"      {n}  → 不要了就 claude mcp remove -s user {n}")
+PYEOF
+
+# --- 6. 驗證 ----------------------------------------------------------------
 # **裝了幾支不等於裝對了。** 尤其 mattpocock-skills 承載整條工作流：
 # 它失敗而其他都成功時，畫面上跟全部成功一模一樣，直到某支 skill 去叫 grilling 才發現。
 echo
-echo "[5/5] 驗證"
+echo "[6/6] 驗證"
 if [ -n "${DRY}" ]; then
     echo "  (dry，跳過)"
 else
@@ -346,6 +414,23 @@ EOF
         echo "     散文路線圖的死指標不會報錯，只會叫你打一個不存在的指令。"
     else
         echo "  ✓ 全域規範指名的 skill 都存在"
+    fi
+
+    # **第 5 段印了「+」不等於 server 在。** 同 plugin：加入失敗與成功之外，
+    # 還有加進了別的 scope、或之後被手動移除，畫面上都看不出來。
+    _mcp_names=$(uv run --quiet --no-project python -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1], encoding="utf-8"))))' \
+                 "${REPO}/bootstrap/mcp.fragment.json" 2>/dev/null || true)
+    _mcp_missing=""
+    for n in ${_mcp_names}; do
+        claude mcp get "${n}" 2>/dev/null | grep -q 'Scope: User config' || _mcp_missing="${_mcp_missing} ${n}"
+    done
+    if [ -z "${_mcp_names}" ]; then
+        echo "  ✗ 讀不到 mcp.fragment.json，MCP server 沒檢查"
+    elif [ -n "${_mcp_missing}" ]; then
+        echo "  ✗ 片段裡的 MCP server 不在 user scope："
+        for m in ${_mcp_missing}; do echo "      ${m}"; done
+    else
+        echo "  ✓ 片段裡的 MCP server 都在 user scope"
     fi
 fi
 
