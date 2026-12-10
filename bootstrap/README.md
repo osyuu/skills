@@ -5,7 +5,7 @@ git clone https://github.com/osyuu/skills <任意路徑>   # 路徑自己挑，�
 sh <任意路徑>/bootstrap/install.sh                  # --dry-run 可先看
 ```
 
-裝好 marketplace 與 plugin 清單並更新到最新，把 statusline 接成 symlink，合併 settings。
+裝好 marketplace 與 plugin 清單並更新到最新，把 statusline 接成 symlink，合併 settings，補上共用的 MCP server。
 平常不必為了更新重跑：它替第三方 marketplace 開了 `autoUpdate`。**要立刻更新時就重跑這支**：它先刷新 marketplace 再 update，單跑 `/plugin update` 會拿舊副本比對。
 全域規範不在這裡：它在 `harness/global-rules.md`，由 `osyuu-harness` 的 SessionStart hook 注入，
 重跑本腳本只拿得到已推上去的版本。`~/.claude/CLAUDE.md` 留給本機自己的規則。
@@ -29,6 +29,20 @@ plugin CLI 管），唯一的例外是第三方 marketplace 的 `autoUpdate`，�
 它們的 override 不要放進來——那些設定在別台是空轉，而且會讓人以為那些 skill 該存在。
 單機限定的設定直接改那台的 `~/.claude/settings.json`，別回寫進片段。
 
+## MCP server 的分層
+
+`mcp.fragment.json` 是每台都要的 MCP server，第 5 段照它用 `claude mcp add-json -s user` 加進 user scope。
+規則同 settings：**缺的才加，已有同名的不改**；片段裡的鍵跟本機不同就印出來、保留本機。
+
+| 層 | 放哪裡 |
+|---|---|
+| 每台都要 | `mcp.fragment.json` |
+| 只有某一台要 | 那台自己 `claude mcp add -s user`，不回寫片段 |
+| 只有某個專案要 | 在該專案裡 `claude mcp add`（local scope），或該 repo 的 `.mcp.json` |
+
+**片段裡不放金鑰。** 需要 API key 的 server 不進片段，或只用 OAuth 的版本（`/mcp` 登入，每台各登一次）。
+從片段拿掉一個 server，install 不會替各台移除；第 5 段會把它列在「片段外的 user scope server」裡，附上移除指令。
+
 ## 這裡不涵蓋的
 
 - **每個 repo 各跑一次 `/mattpocock-skills:setup-matt-pocock-skills`**。它產出 `docs/agents/*.md`，
@@ -37,7 +51,7 @@ plugin CLI 管），唯一的例外是第三方 marketplace 的 `autoUpdate`，�
   `to-spec` / `to-tickets` / `triage` / `wayfinder` 走注入 CLAUDE.md 的那個區塊；`ask-matt` 不讀。
   個人專案的 issue tracker 選 local markdown。
 
-- **移除清單外的 plugin**：install.sh 第 5 段會列出裝了但不在 `PLUGINS` 裡的 plugin 與對應的
+- **移除清單外的 plugin**：install.sh 第 6 段會列出裝了但不在 `PLUGINS` 裡的 plugin 與對應的
   uninstall 指令，但不代為移除。從舊版升上來的機器、或清單剛拿掉一支時，照列出的指令清一次。
   **不清的話它們仍然載入、description 仍佔清單預算**，而且沒有任何錯誤訊息。
 - 專案自己的 `CLAUDE.md`。
