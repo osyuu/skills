@@ -6,7 +6,7 @@ sh <任意路徑>/bootstrap/install.sh                  # --dry-run 可先看
 ```
 
 裝好 marketplace 與 plugin 清單並更新到最新，把 statusline 接成 symlink，合併 settings。
-**要更新 plugin 時也是重跑這支**：它先刷新 marketplace 再 update，單跑 `/plugin update` 會拿舊副本比對。
+平常不必為了更新重跑：它替第三方 marketplace 開了 `autoUpdate`。**要立刻更新時就重跑這支**：它先刷新 marketplace 再 update，單跑 `/plugin update` 會拿舊副本比對。
 全域規範不在這裡：它在 `harness/global-rules.md`，由 `osyuu-harness` 的 SessionStart hook 注入，
 重跑本腳本只拿得到已推上去的版本。`~/.claude/CLAUDE.md` 留給本機自己的規則。
 idempotent，可重跑。
@@ -22,7 +22,7 @@ symlink 的 `~/.claude/CLAUDE.md`。改由 plugin 注入後，只有推上去的
 ## settings 的合併規則
 
 `settings.fragment.json` 不含 `enabledPlugins` 與 `extraKnownMarketplaces`（那兩個由
-plugin CLI 管）。合併時：缺的鍵補上、dict 逐鍵補、**純量衝突保留本機的值並印出來**，
+plugin CLI 管），唯一的例外是第三方 marketplace 的 `autoUpdate`，由第 4 段逐條打開。合併時：缺的鍵補上、dict 逐鍵補、**純量衝突保留本機的值並印出來**，
 不自動覆蓋——那台機器可能刻意設了別的。
 
 **片段只放跨機通用的。** 只有某一台裝了的 skill、某個客戶或公司專屬的工具，

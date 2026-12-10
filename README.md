@@ -14,7 +14,7 @@ sh <任意路徑>/bootstrap/install.sh
 ```
 
 plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝缺的、更新已裝的，
-並列出清單外多出來的。細節見 [`bootstrap/README.md`](./bootstrap/README.md)。
+並列出清單外多出來的。`osyuu-harness` 把 `mattpocock-skills` 與 `ui-ux-pro-max` 宣告成依賴，只裝它也會帶進來。細節見 [`bootstrap/README.md`](./bootstrap/README.md)。
 
 ## Hooks（`osyuu-harness`）
 
@@ -30,5 +30,5 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 
 ## 用之前
 
-更新不會自己發生：開新 session 不會拉新版，要重跑 `install.sh`。而 skill 全文是在被叫用的
+更新會自己發生：`install.sh` 替第三方 marketplace 開了 `autoUpdate`，互動 session 送出第一則訊息後十分鐘內拉新版；要立刻更新就重跑 `install.sh`。而 skill 全文是在被叫用的
 那一刻抓進對話的，所以更新後要開新 session 或重新叫一次才會生效。

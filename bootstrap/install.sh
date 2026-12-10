@@ -6,7 +6,7 @@
 #   sh <任意路徑>/bootstrap/install.sh          # --dry-run 可先看
 #
 # 全域規範不經這支腳本：它在 osyuu-harness 的 global-rules.md，由 SessionStart hook 注入，
-# 重跑本腳本時更新。這支腳本不寫 ~/.claude/CLAUDE.md，那個檔留給本機自己的規則。
+# 隨 osyuu marketplace 自動更新（第 4 段開的 autoUpdate），重跑本腳本也會更新。這支腳本不寫 ~/.claude/CLAUDE.md，那個檔留給本機自己的規則。
 #
 # clone 放哪都行——REPO 由腳本自己的位置推導。但 statusline.sh 走 symlink 指回這個 clone，
 # 搬了位置要重跑。
@@ -18,10 +18,17 @@ DRY=""
 
 # **這份清單只有一份。** 安裝段與驗證段各抄一份時兩邊會分頭漂，而漂掉的那支正好是
 # 「裝了但沒驗」或「驗了但沒裝」——兩種都不出聲。
-PLUGINS="mattpocock-skills@claude-plugins-official
-vgv-ai-flutter-plugin@very-good-claude-code-marketplace
-ui-ux-pro-max@ui-ux-pro-max-skill
-osyuu-harness@osyuu"
+# osyuu-harness 把 mattpocock-skills 與 ui-ux-pro-max 宣告成依賴，裝它就會帶進來；
+# 這裡照列，第 2 段才會替它們 update、第 5 段才驗得到。
+PLUGINS="osyuu-harness@osyuu
+mattpocock-skills@claude-plugins-official
+ui-ux-pro-max@osyuu
+vgv-ai-flutter-plugin@very-good-claude-code-marketplace"
+
+# 第三方 marketplace：`名稱=GitHub repo`。第 1 段照這份 add，第 4 段照這份開 autoUpdate。
+# 第三方預設不自動更新；claude-plugins-official 預設就會，不列。
+MARKETPLACES="osyuu=osyuu/skills
+very-good-claude-code-marketplace=VeryGoodOpenSource/very_good_claude_marketplace"
 
 [ "${1:-}" = "--dry-run" ] && DRY=1 && echo "== DRY RUN：只印不做 =="
 
@@ -47,10 +54,12 @@ echo
 
 # --- 1. marketplace ---------------------------------------------------------
 echo "[1/5] marketplace"
-for m in osyuu/skills \
-         VeryGoodOpenSource/very_good_claude_marketplace \
-         nextlevelbuilder/ui-ux-pro-max-skill; do
+# **已登記的不重 add**：對既有 marketplace 再 add 會改寫它的 settings 條目，把 autoUpdate 洗掉。
+_known=$(claude plugin marketplace list 2>/dev/null || true)
+for entry in ${MARKETPLACES}; do
+    m="${entry#*=}"
     printf '  %s ... ' "${m}"
+    if printf '%s\n' "${_known}" | grep -qF "(${m})"; then echo "已登記"; continue; fi
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
     if claude plugin marketplace add "${m}" >/dev/null 2>&1; then echo "已加入"; else echo "已存在或失敗（第 5 段會查實際狀態）"; fi
 done
@@ -65,6 +74,13 @@ else echo "失敗（下面的 update 可能拿舊資料比對）"; fi
 # claude-plugins-official 是內建 marketplace，不必先 add。
 echo
 echo "[2/5] plugin"
+# ui-ux-pro-max 改由 osyuu marketplace 提供。舊機器上原 marketplace 的那份不拿掉，
+# 兩份會同時載入、skill 名稱相撞，而且沒有任何錯誤訊息。
+if claude plugin list 2>/dev/null | grep -qF "ui-ux-pro-max@ui-ux-pro-max-skill"; then
+    echo "  移除舊來源 ui-ux-pro-max@ui-ux-pro-max-skill（改由 osyuu 提供）"
+    run claude plugin uninstall ui-ux-pro-max@ui-ux-pro-max-skill >/dev/null 2>&1 || true
+    run claude plugin marketplace remove ui-ux-pro-max-skill >/dev/null 2>&1 || true
+fi
 for p in ${PLUGINS}; do
     printf '  %s ... ' "${p}"
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
@@ -133,12 +149,12 @@ fi
 
 # --- 4. settings merge ------------------------------------------------------
 echo
-echo "[4/5] settings.json（合併，不覆蓋 enabledPlugins / extraKnownMarketplaces）"
+echo "[4/5] settings.json（合併，不覆蓋 enabledPlugins；extraKnownMarketplaces 只開 autoUpdate）"
 # **這段失敗不可以殺掉第 5 段。** 壞掉的 settings.json 會讓 json.load 拋例外，
 # 而 set -e 會讓整支腳本止在這裡——此時 symlink 已經建好，狀態是半完成，
 # 而使用者只看到一段 traceback、看不到任何驗證結果。所以 python 自己吞例外，
 # 並且整段用 || true 收尾。uv 本身失敗（例如抓不到 Python）也落在同一個 || true。
-DRY="${DRY}" DEST="${DEST}" REPO="${REPO}" uv run --quiet --no-project python - <<'PYEOF' || true
+DRY="${DRY}" DEST="${DEST}" REPO="${REPO}" MARKETPLACES="${MARKETPLACES}" uv run --quiet --no-project python - <<'PYEOF' || true
 import json, os, sys
 
 dry = bool(os.environ.get("DRY"))
@@ -167,6 +183,7 @@ except Exception as e:
     sys.exit(0)
 
 changed = []
+conflicts = []
 
 def same(a, b):
     # 路徑用展開後的形式比：`~/.claude/x` 與 `/Users/me/.claude/x` 是同一個目標，
@@ -176,7 +193,7 @@ def same(a, b):
     return a == b
 
 def note_conflict(path, mine, theirs):
-    changed.append(f"  ! {path}: 本機 {mine!r} vs 來源 {theirs!r} —— 保留本機，要換自己改")
+    conflicts.append(f"  ! {path}: 本機 {mine!r} vs 來源 {theirs!r} —— 保留本機，要換自己改")
 
 for k, v in frag.items():
     if k not in cur:
@@ -196,6 +213,25 @@ for k, v in frag.items():
     elif not same(cur[k], v):
         note_conflict(k, cur[k], v)
 
+# 第三方 marketplace 預設不自動更新。只動 autoUpdate 這一個鍵，其餘由 plugin CLI 管；
+# 條目不在（舊版 CLI 加的 marketplace）才補上 source。
+known = cur.get("extraKnownMarketplaces")
+if not isinstance(known, dict):
+    known = {}
+    if not dry: cur["extraKnownMarketplaces"] = known
+for line in os.environ.get("MARKETPLACES", "").split():
+    name, _, repo = line.partition("=")
+    entry = known.get(name)
+    if not isinstance(entry, dict):
+        changed.append(f"  + extraKnownMarketplaces.{name}（autoUpdate）")
+        if not dry: known[name] = {"source": {"source": "github", "repo": repo}, "autoUpdate": True}
+    elif entry.get("autoUpdate") is not True:
+        changed.append(f"  + extraKnownMarketplaces.{name}.autoUpdate")
+        if not dry: entry["autoUpdate"] = True
+
+# 衝突只印不寫：只有衝突時沒有任何東西要寫，印「已寫入」會讓人以為衝突也被處理了。
+if conflicts:
+    print("\n".join(conflicts))
 if not changed:
     print("  無變更")
 else:

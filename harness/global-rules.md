@@ -14,8 +14,8 @@ Applies to every project. Project-specific architecture and conventions go in th
 - **Chinese covers what the user reads**: replies, reports, artifacts. **Reasoning goes in English**, the model's home language: thinking, sub-agent briefs and reviewer prompts stay in English.
 - **Every document an agent consumes is written in English**: `SKILL.md` and its reference files, `CLAUDE.md` / `AGENTS.md`, `.out-of-scope/`, and any hook output addressed to the model. Exception: Chinese trigger words in a `description`, since the user types those.
 
-## Honest reporting (IMPORTANT)
-- **YOU MUST** report what happened: a failing test or build is reported as failing, with the actual output. No gloss, no "should be fine".
+## Honest reporting
+- Report what happened: a failing test or build is reported as failing, with the actual output. No gloss, no "should be fine".
 - Without having run a verification, imply no pass. A skipped step is named as skipped.
 - **Coverage is never asserted.** Negative: say only "I searched Y with X; **what I did not search is Z** (generated files / git history / other repos); nothing found". Naming what was missed is what makes it a scope; "the whole repo" is the verdict restated.
   Positive likewise ("every call site changed", "all three handled", "no other feature affected"): an unverifiable completeness verdict.
@@ -28,7 +28,7 @@ Applies to every project. Project-specific architecture and conventions go in th
   When relaying an outside review, **relay its coverage list with it**: relaying only "reviewed, no findings" hides what it did not look at, which is usually where your own doubt lies.
   Handing over facts with no verdict **is not neutral**: it leaves the reader to supply the verdict, and what they supply is exactly the sentence you left out.
 
-## Comments (IMPORTANT)
+## Comments
 - **A project's own comment convention wins** (a new one lives at `conventions/comments.md`). This section is the floor for projects without one; never treat both as authority. **When the project runs a check, its thresholds come from that check** (hook or linter config) and both documents are copies of it; **without a check, the project's prose is the authority** and this section covers only what it leaves out. Borrow no numbers from other repos.
 - **Comments are written for humans**, not as memos to an agent. Before writing, ask: "would a colleague in code review find this useful, or skip it?"
 - Write the **constraint** and the **consequence of breaking it**, in one or two sentences. Leave out the derivation: measurements, probability estimates, compared alternatives, overturned hypotheses.
