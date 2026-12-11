@@ -20,14 +20,17 @@ DRY=""
 # 「裝了但沒驗」或「驗了但沒裝」——兩種都不出聲。
 # osyuu-harness 把 mattpocock-skills 與 ui-ux-pro-max 宣告成依賴，裝它就會帶進來；
 # 這裡照列，第 2 段才會替它們 update、第 6 段才驗得到。
+# pstack 承載實作流程（poteto-mode），mattpocock-skills 只負責需求訪談（grilling）。
 PLUGINS="osyuu-harness@osyuu
 mattpocock-skills@claude-plugins-official
+pstack@cursor-plugins
 ui-ux-pro-max@osyuu
 vgv-ai-flutter-plugin@very-good-claude-code-marketplace"
 
 # 第三方 marketplace：`名稱=GitHub repo`。第 1 段照這份 add，第 4 段照這份開 autoUpdate。
 # 第三方預設不自動更新；claude-plugins-official 預設就會，不列。
 MARKETPLACES="osyuu=osyuu/skills
+cursor-plugins=cursor/plugins
 very-good-claude-code-marketplace=VeryGoodOpenSource/very_good_claude_marketplace"
 
 [ "${1:-}" = "--dry-run" ] && DRY=1 && echo "== DRY RUN：只印不做 =="
@@ -317,8 +320,8 @@ if extra:
 PYEOF
 
 # --- 6. 驗證 ----------------------------------------------------------------
-# **裝了幾支不等於裝對了。** 尤其 mattpocock-skills 承載整條工作流：
-# 它失敗而其他都成功時，畫面上跟全部成功一模一樣，直到某支 skill 去叫 grilling 才發現。
+# **裝了幾支不等於裝對了。** 尤其 pstack 與 mattpocock-skills 承載整條工作流：
+# 其中一支失敗而其他都成功時，畫面上跟全部成功一模一樣，直到要用它才發現。
 echo
 echo "[6/6] 驗證"
 if [ -n "${DRY}" ]; then
@@ -355,8 +358,13 @@ else
     case "${_missing}${_disabled}" in
         *mattpocock-skills*)
             echo
-            echo "  ⚠  mattpocock-skills 沒有生效——整條工作流都在它那裡"
-            echo "     （/ask-matt 路線圖、grilling、to-spec、implement、code-review）。" ;;
+            echo "  ⚠  mattpocock-skills 沒有生效——"
+            echo "     需求訪談（grilling）在它那裡。" ;;
+    esac
+    case "${_missing}${_disabled}" in
+        *pstack*)
+            echo
+            echo "  ⚠  pstack 沒有生效——實作流程（/pstack:poteto-mode）與交付前審查（interrogate）都在它那裡。" ;;
     esac
 
     # **多出來的也是漂移。** 清單拿掉一支，install 不會替你移除：它仍然載入、description
@@ -401,8 +409,8 @@ EOF
     _dead=""
     # 只認反引號包住的 slash command 與限定名——裸的 `/xxx` 會抓到路徑
     # （`conventions/comments.md`、`build/test/run`），那種誤報會讓人學會忽略整段。
-    for n in $(grep -oE '`/[a-z][a-z-]+`|mattpocock-skills:[a-z][a-z-]+' "${REPO}/harness/global-rules.md" 2>/dev/null \
-               | tr -d '`' | sed 's|^mattpocock-skills:||; s|^/||' | sort -u); do
+    for n in $(grep -oE '`/[a-z][a-z-]+`|(mattpocock-skills|pstack):[a-z][a-z-]+' "${REPO}/harness/global-rules.md" 2>/dev/null \
+               | tr -d '`' | sed -E 's#^(mattpocock-skills|pstack):##; s|^/||' | sort -u); do
         case "${n}" in
             plugin|tasks|clear|compact|config|help|artifacts|loop|init) continue ;;
         esac
@@ -434,6 +442,9 @@ EOF
     fi
 fi
 
+echo
+echo "每台機器跑一次（依這台可用的模型寫 ~/.claude/rules/pstack-models.md，poteto-mode 派 subagent 時照它選模型）："
+echo "  /pstack:setup-pstack"
 echo
 echo "每個新 repo 還要跑一次（產生 code-review 與 setup 自己按路徑讀的 docs/agents/*.md，"
 echo "並把 ## Agent skills 區塊注入該 repo 的 CLAUDE.md）："
