@@ -39,9 +39,10 @@ Applies to every project. Project-specific architecture and conventions go in th
 - **No gate watches this**; it rests on self-discipline. **The same test applies to `SKILL.md` and always-loaded guides**: those load whole on every invocation, which costs more than a comment.
 
 ## Workflow
-- **Requirements**: settle open questions with `/mattpocock-skills:grilling`, then write each decision into the project's one spec or design document (create it when the project has none). That document is the only restatement of the rules: `to-spec`, `to-tickets` and `grill-with-docs` produce second copies that drift from it.
-- **Implementation**: `/pstack:poteto-mode`, working from that document. mattpocock's `implement` and `tdd` stay installed for their other skills; they are not the implementation path.
-- **Before delivering a change**: run pstack's `interrogate` with the spec document as the intent, so each rule a change touches is checked by a run, not by the author's reading.
+Three stages. **Each one ends by handing the user the next**: one line on what the stage settled, then the exact command to type and what it will do. pstack's skills are user-invoked only, so the model never starts the next stage itself.
+1. **Requirements**: `/mattpocock-skills:grilling`, then write each decision into the project's one spec or design document (create it when the project has none). That document is the only restatement of the rules: `to-spec`, `to-tickets` and `grill-with-docs` produce second copies that drift from it. Next: `/pstack:poteto-mode`.
+2. **Implementation**: `/pstack:poteto-mode`, working from that document. mattpocock's `implement` and `tdd` stay installed for their other skills; they are not the implementation path. Next: `/pstack:interrogate`, with the spec document as the intent.
+3. **Review**: `/pstack:interrogate`, so each rule a change touches is checked by a run, not by the author's reading. Verified findings go back to stage 2.
 
 ## Git
 - Commit or push only when the user explicitly asks.
