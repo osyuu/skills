@@ -2,9 +2,10 @@
 
 Osyuu 的個人 Claude Code skill marketplace。
 
-方法論走 [`mattpocock-skills`](https://github.com/mattpocock/skills)——訪談收斂、實作、
-review、診斷、原型、交接都在那裡。**這個 marketplace 只放那邊沒有、或有但需要按自己
-專案改的東西。**
+方法論來自兩個上游：需求訪談走 [`mattpocock-skills`](https://github.com/mattpocock/skills) 的 `grilling`，
+結論寫回專案的規格文件；實作走 [`pstack`](https://github.com/cursor/plugins/tree/main/pstack) 的 `poteto-mode`，
+交付前用它的 `interrogate` 對照規格審查。分工寫在 `harness/global-rules.md` 的 Workflow 一節。
+**這個 marketplace 只放上游沒有、或有但需要按自己專案改的東西。**
 
 ## 安裝
 

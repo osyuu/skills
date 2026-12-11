@@ -38,6 +38,11 @@ Applies to every project. Project-specific architecture and conventions go in th
 - **No verification narrative** ("both reviewers caught it", "fault-injected to confirm"). It proves you were diligent, not how the system works; it belongs in the commit message.
 - **No gate watches this**; it rests on self-discipline. **The same test applies to `SKILL.md` and always-loaded guides**: those load whole on every invocation, which costs more than a comment.
 
+## Workflow
+- **Requirements**: settle open questions with `/mattpocock-skills:grilling`, then write each decision into the project's one spec or design document (create it when the project has none). That document is the only restatement of the rules: `to-spec`, `to-tickets` and `grill-with-docs` produce second copies that drift from it.
+- **Implementation**: `/pstack:poteto-mode`, working from that document. mattpocock's `implement` and `tdd` stay installed for their other skills; they are not the implementation path.
+- **Before delivering a change**: run pstack's `interrogate` with the spec document as the intent, so each rule a change touches is checked by a run, not by the author's reading.
+
 ## Git
 - Commit or push only when the user explicitly asks.
 - To change anything on the default branch, cut a new branch first.

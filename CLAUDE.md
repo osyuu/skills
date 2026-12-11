@@ -1,6 +1,6 @@
 # skills
 
-Osyuu's personal Claude Code marketplace. It holds only what `mattpocock-skills` lacks; methodology always comes from mattpocock, never copied here. Rejected paths live in `.out-of-scope/`.
+Osyuu's personal Claude Code marketplace. It holds only what its upstreams lack: requirements interviews come from `mattpocock-skills` (`grilling`), implementation from `pstack` (`poteto-mode`); their methodology is never copied here. The routing lives in `harness/global-rules.md` § Workflow. Rejected paths live in `.out-of-scope/`.
 
 ## New machine
 
