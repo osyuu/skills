@@ -443,9 +443,6 @@ EOF
 fi
 
 echo
-echo "每台機器跑一次（依這台可用的模型寫 ~/.claude/rules/pstack-models.md，poteto-mode 派 subagent 時照它選模型）："
+echo "在每個新 repo 裡跑一次。它寫兩樣東西：這台機器的 ~/.claude/rules/pstack-models.md"
+echo "（poteto-mode 派 subagent 時照它選模型，跨 repo 共用），以及問要不要替該 repo 產生驗證用的 skill："
 echo "  /pstack:setup-pstack"
-echo
-echo "每個新 repo 還要跑一次（產生 code-review 與 setup 自己按路徑讀的 docs/agents/*.md，"
-echo "並把 ## Agent skills 區塊注入該 repo 的 CLAUDE.md）："
-echo "  /mattpocock-skills:setup-matt-pocock-skills"

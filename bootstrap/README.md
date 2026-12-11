@@ -45,11 +45,10 @@ plugin CLI 管），唯一的例外是第三方 marketplace 的 `autoUpdate`，�
 
 ## 這裡不涵蓋的
 
-- **每個 repo 各跑一次 `/mattpocock-skills:setup-matt-pocock-skills`**。它產出 `docs/agents/*.md`，
-  並往該 repo 的 CLAUDE.md 注入一個 `## Agent skills` 區塊。**兩種消費方式不同**：
-  `code-review` 與 setup 自己**按路徑讀** `docs/agents/issue-tracker.md`（缺了會叫你先跑 setup）；
-  `to-spec` / `to-tickets` / `triage` / `wayfinder` 走注入 CLAUDE.md 的那個區塊；`ask-matt` 不讀。
-  個人專案的 issue tracker 選 local markdown。
+- **每個 repo 各跑一次 `/pstack:setup-pstack`**。模型設定寫在這台機器的 `~/.claude/rules/pstack-models.md`，
+  跨 repo 共用；後半段會問要不要替該 repo 產生驗證用的 skill，這部分才是每個 repo 各自的。
+  matt 的 `setup-matt-pocock-skills` 不用跑：它設定的 issue tracker 只有 `to-spec`、`to-tickets`、
+  `triage`、`wayfinder`、`code-review` 會讀，而工作流程只用到 `grilling`（見 `harness/global-rules.md` 的 Workflow）。
 
 - **移除清單外的 plugin**：install.sh 第 6 段會列出裝了但不在 `PLUGINS` 裡的 plugin 與對應的
   uninstall 指令，但不代為移除。從舊版升上來的機器、或清單剛拿掉一支時，照列出的指令清一次。
