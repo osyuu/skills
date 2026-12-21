@@ -21,7 +21,7 @@ plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝�
 
 | | |
 |---|---|
-| `git_gate` | 救不回來的 git 動作先問你：強制 push、刪遠端 ref、`reset --hard`、`clean -f`、`checkout .`／`restore .`。commit message 不符 Conventional Commits 就擋下並說明改法。一般 push 與其餘 git 一律放行 |
+| `git_gate` | 救不回來的 git 動作先問你：強制 push、刪遠端 ref、`reset --hard`、`clean -f`、`checkout .`／`restore .`。commit message 不符 Conventional Commits 就擋下並說明改法；repo 設了 `git config --local osyuu.commitPattern` 時改成 subject 要符合那個 regex（regex 寫壞也擋）。一般 push 與其餘 git 一律放行 |
 | `agent_model_gate` | sub-agent 不跑 Fable：明確指定、或主對話是 Fable 時沒指定 model／開 fork，都擋下並說明改法 |
 | `session_context` | session 開始時注入全域規範（`harness/global-rules.md`） |
 
