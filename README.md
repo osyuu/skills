@@ -21,11 +21,17 @@ plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝�
 
 | | |
 |---|---|
-| `git_gate` | 救不回來的 git 動作先問你：強制 push、刪遠端 ref、`reset --hard`、`clean -f`、`checkout .`／`restore .`。commit message 不符 Conventional Commits 就擋下並說明改法。一般 push 與其餘 git 一律放行 |
+| `git_gate` | 救不回來的 git 動作先問你：強制 push、刪遠端 ref、`reset --hard`、`clean -f`、`checkout .`／`restore .`。commit message 不符 Conventional Commits 就擋下並說明改法；repo 設了 `git config --local osyuu.commitPattern` 時改成 subject 要符合那個 regex（regex 寫壞或不是 UTF-8 也擋）；看不出 commit 落在哪個 repo 時，符合 Conventional Commits 或任一可能 repo 的 regex 就放行。一般 push 與其餘 git 一律放行 |
 | `agent_model_gate` | sub-agent 不跑 Fable：明確指定、或主對話是 Fable 時沒指定 model／開 fork，都擋下並說明改法 |
 | `session_context` | session 開始時注入全域規範（`harness/global-rules.md`） |
 
 hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
+
+## Skills（`osyuu-harness`）
+
+| | |
+|---|---|
+| `project-harness` | 維護每個 repo 的個人 `CLAUDE.local.md`：從 repo 檔案整理 Facts（驗證步驟、架構邊界）、提出與團隊慣例不同之處（Overrides）、記錄附證據的 Lessons。每一段都先給你看 diff，核准才寫；Notes 是你手寫的，從不動。只能手動叫用：`/project-harness`、`/project-harness lesson` |
 
 退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
 
