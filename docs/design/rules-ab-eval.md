@@ -1,10 +1,19 @@
 # Rules A/B eval
 
-Status: first-pass decisions from grilling, 2026-12-21. Deferred: to be refined before implementation. Not implemented.
+Status: paused 2026-12-21, not implemented. First-pass decisions from grilling; refine before implementing. See When to resume.
 
 ## Problem
 
-`harness/global-rules.md` is written once and kept. Some rules correct model habits that newer models may no longer have; nothing tells which rules still change behaviour, so keeping or deleting one rests on feel. The first concrete case is the slimmed Honest reporting section (commit `d2c7dee`), a trial version with no evidence it is not worse than the previous wording.
+`harness/global-rules.md` is written once and kept. Some rules correct model habits that newer models may no longer have; nothing tells which rules still change behaviour, so keeping or deleting one rests on feel. Scope is the global rules: they load in every session of every project, and the trap tasks are language-agnostic, so one task set covers all projects. A project harness is in scope only through the Later extension below.
+
+## When to resume
+
+The first use, checking the slimmed Honest reporting section (`d2c7dee`), fell away: the user settled that edit and the other trials without a comparison. Resume when either holds:
+
+- A new model ships: check which Patch rows in `rules-inventory.md` still change behaviour.
+- The user is unsure whether to keep, delete or reword a specific rule.
+
+Before resuming, refine the open questions from grilling and pick the comparison from the Patch rows at that time.
 
 ## Goal
 

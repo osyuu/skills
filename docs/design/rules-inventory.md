@@ -1,8 +1,8 @@
 # Global rules inventory
 
-Classification of every rule in `harness/global-rules.md`, as of 2026-12-21. The A/B eval (`rules-ab-eval.md`) verifies the Patch rows; this file is its queue and records each outcome.
+Classification of every rule in `harness/global-rules.md`, as of 2026-12-21. The Patch rows are what the A/B eval (`rules-ab-eval.md`) would check; the eval is paused, see its When to resume.
 
-**Priority**: rule edits go first, as trials, because they are cheap and revertible; the A/B tool comes after and confirms or reverts them. A trial edit is marked `trial` until a comparison settles it.
+**Settled without a comparison**: the user decided on 2026-12-21 to keep every trial edit below, so none waits for the eval. All are in `main` (merge `7a1dbfa`).
 
 ## Classes
 
@@ -11,7 +11,7 @@ Two independent axes. **Class** says why a rule exists and how it ages. **Layer*
 Class:
 
 - **World**: the user's preferences, environment facts, team conventions. Independent of model capability. Keep.
-- **Patch**: corrects a model tendency. May stop mattering as models improve. Verify with the A/B eval; delete when it shows no effect.
+- **Patch**: corrects a model tendency. May stop mattering as models improve. Revisit when a new model ships; delete when a comparison shows no effect.
 - **Binding**: names a specific plugin or skill. Ages with plugin releases, not models. Candidate to move into the owning plugin's docs, leaving one pointer line here.
 
 The classification is the author's judgement, not measured.
@@ -29,8 +29,8 @@ The classification is the author's judgement, not measured.
 | Rule | Class | Status | Layer |
 |---|---|---|---|
 | Replies in Traditional Chinese; code and terms in English | World | keep | Global |
-| Reasoning in English | Patch | rationale ("model's home language") dropped, rule kept. Trial, uncommitted; queue for A/B | Global |
-| Agent-consumed documents in English | Patch/World | reworded shorter, rule and list kept. Trial, uncommitted; queue for A/B | Global |
+| Reasoning in English | Patch | rationale ("model's home language") dropped, rule kept. `2b4edab` | Global |
+| Agent-consumed documents in English | Patch/World | reworded shorter, rule and list kept. `2b4edab` | Global |
 | Chinese trigger words in `description` | World | keep | Global |
 
 ### Honest reporting
@@ -39,26 +39,26 @@ The classification is the author's judgement, not measured.
 | Failures reported as failures, with output; skipped steps named | World | kept, merged into rule 1 of the slim version | Global |
 | No implied pass without a run | Patch | merged into slim rule 2 | Global |
 | Coverage never asserted (negative and positive) | Patch | condensed into slim rule 2 | Global |
-| "What I ran" and "this is correct" are two sentences | Patch | removed; trial | Global |
-| Everything through your hands is yours | Patch | removed; trial. If the eval shows self-endorsement, re-add: "Do not declare your own change correct; state what you ran and leave the verdict to someone uninvolved." | Global |
-| Claims about code behaviour are judgements | Patch | removed; trial | Global |
-| No assurance words; tables and check marks count | Patch | removed; trial. Candidate home: `interrogate`-type review skills | Global |
+| "What I ran" and "this is correct" are two sentences | Patch | removed | Global |
+| Everything through your hands is yours | Patch | removed. If self-endorsement shows up, re-add: "Do not declare your own change correct; state what you ran and leave the verdict to someone uninvolved." | Global |
+| Claims about code behaviour are judgements | Patch | removed | Global |
+| No assurance words; tables and check marks count | Patch | removed. Candidate home: `interrogate`-type review skills | Global |
 | Say whether an uninvolved party reviewed | World | kept as slim rule 3 | Global |
 | Relay a review's coverage list | Patch | condensed into slim rule 3 | Global |
-| Facts without a verdict are not neutral | Patch | removed; trial | Global |
+| Facts without a verdict are not neutral | Patch | removed | Global |
 
-Section status: **trial**, commit `d2c7dee` on `refactor/slim-honest-reporting`. First A/B target.
+Section status: settled, `d2c7dee`.
 
 ### Comments
 | Rule | Class | Status | Layer |
 |---|---|---|---|
 | Project convention wins; a check's thresholds win over prose | World | keep | Global (it is the rule that hands off to the project layer) |
-| Comments are written for humans | Patch/World | slimmed to the colleague test; "not as memos to an agent" dropped. Trial, `8317696` | Global floor; project may override |
+| Comments are written for humans | Patch/World | slimmed to the colleague test; "not as memos to an agent" dropped. `8317696` | Global floor; project may override |
 | Constraint and consequence, no derivation | World | keep | Global floor; project may override |
 | One argument stored once | World | keep | Global |
-| Code carries no history | Patch | one example and the rationale dropped. Trial, uncommitted; queue for A/B | Global floor; project may override |
+| Code carries no history | Patch | one example and the rationale dropped. `2b4edab` | Global floor; project may override |
 | Exception: a trap that gets deleted unless written | World | keep | Global floor; project may override |
-| No verification narrative | Patch | one example and the rationale dropped. Trial, uncommitted; queue for A/B | Global floor; project may override |
+| No verification narrative | Patch | one example and the rationale dropped. `2b4edab` | Global floor; project may override |
 | No gate watches this; same test for `SKILL.md` | World | keep | Global |
 
 ### Workflow
@@ -85,12 +85,12 @@ Section status: **trial**, commit `d2c7dee` on `refactor/slim-honest-reporting`.
 |---|---|---|---|
 | `~/.claude/rules/pstack-models.md` | Binding | machine-local; model names age with each model generation, revisit on every switch | Machine |
 
-## Open trial edits (do first)
+## Trial edits (settled)
 
-1. Honest reporting slim version: done, `d2c7dee`.
-2. Comments: "written for humans" slimmed, `8317696`. "No history" and "no verification narrative" reworded shorter (uncommitted).
-4. Communication: the two English rules reworded shorter (uncommitted). Removing them outright waits for the A/B eval, since they decide the language of observable output.
-3. Workflow: dropped. See note below.
+1. Honest reporting slim version: `d2c7dee`.
+2. Comments: "written for humans" slimmed, `8317696`. "No history" and "no verification narrative" reworded shorter, `2b4edab`.
+3. Communication: the two English rules reworded shorter, `2b4edab`. Removing them outright is a candidate for the eval once it resumes, since they decide the language of observable output.
+4. Workflow: dropped. See note below.
 
 ## Why Workflow stays
 
