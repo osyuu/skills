@@ -62,10 +62,13 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 13. **Git exclusion**: add `CLAUDE.local.md` and `.worktreeinclude` to `.git/info/exclude` if absent. Never edit the team's `.gitignore`.
 14. **Worktrees**: create or update `.worktreeinclude` with a `CLAUDE.local.md` line. Manual `git worktree add` is not covered; the A/B tool copies the file itself, since there it is a variable.
 15. **Commit format per repo**: `CLAUDE.local.md` cannot loosen the commit gate, since the gate is a hook. `harness/hooks/git_gate.py` reads `git config --local osyuu.commitPattern`: when set, a subject must match that regex instead of Conventional Commits; when unset, behaviour is unchanged. When the user picks the team's commit format in Overrides, the skill proposes the pattern (e.g. `^[A-Z][A-Z0-9]+-[0-9]+ ` for `TODO-12 add filter`) and, on approval, sets it with `git config --local`; the override entry names the key. `.git/config` is per clone, like `CLAUDE.local.md`.
+    **When the target repo is uncertain** (any directory change the gate cannot resolve from literal text: a non-literal or flagged `cd`, `cd -`, `pushd`, a subshell, `GIT_DIR`, `--git-dir`), the subject passes if it matches Conventional Commits or the pattern of any candidate repo (the hook cwd, every `cd` / `-C` / `GIT_DIR` / `--git-dir` target the gate can read). The gate never denies on a guessed repo, so it never refuses what the pre-pattern gate allowed. An unreadable pattern value (not UTF-8) is refused like an invalid regex.
 
 ## Rejected alternatives
 
 - **Overrides only, gate unchanged**: the gate still refuses the team's format, so the override is unenforceable.
+- **Uncertain target: skip the check**: looser than the pre-pattern gate, which refused a bad subject after `cd X &&`.
+- **Uncertain target: Conventional Commits only**: team-format commits still refused in pattern repos whenever the command changes directory.
 - **Gate skips repos with a commitlint config**: a team format often has no commitlint config.
 
 - **A separate plugin**: cleaner split, but one more install and a `bootstrap/install.sh` change.
@@ -104,3 +107,5 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 - Given `osyuu.commitPattern` unset, then the gate accepts and refuses exactly what it does today.
 - Given `osyuu.commitPattern` set to `^[A-Z][A-Z0-9]+-[0-9]+ `, then `TODO-7 add toggle` passes the gate and `add toggle` is refused with a message naming the pattern.
 - Given the user picks the team format in Overrides and approves, then `git config --local osyuu.commitPattern` is set and the override entry names it.
+- Given a command whose target repo the gate cannot resolve, then a subject that the pre-pattern gate allowed is still allowed, and a subject matching a candidate repo's pattern is allowed.
+- Given a non-UTF-8 `osyuu.commitPattern`, then the gate exits 0, refuses the commit naming the problem, and still returns every other verdict in the command (e.g. a force-push `ask`).
