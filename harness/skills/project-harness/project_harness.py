@@ -338,13 +338,22 @@ def splice(text: str, section: str, draft: str, append: bool, sources: dict[str,
     return text[:b] + head + (body + "\n" if body else "") + text[e:]
 
 
+def read_bytes_as_text(path: Path) -> str:
+    """The file's bytes as text that encodes back to the same bytes: no newline translation, and bytes that are not
+    UTF-8 survive as surrogates. Decoding any other way rewrites the user's Notes (CRLF, other encodings)."""
+    return path.read_bytes().decode("utf-8", "surrogateescape") if path.is_file() else ""
+
+
 def write_atomic(path: Path, content: str) -> bool:
-    if path.is_file() and path.read_text(encoding="utf-8") == content:
+    """Replace the file atomically; a symlink is written through to its target and stays a link."""
+    path = path.resolve()
+    data = content.encode("utf-8", "surrogateescape")
+    if path.is_file() and path.read_bytes() == data:
         return False
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(content)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
         os.chmod(tmp, path.stat().st_mode & 0o777 if path.exists() else 0o644)
         os.replace(tmp, path)
     except BaseException:
@@ -354,7 +363,7 @@ def write_atomic(path: Path, content: str) -> bool:
 
 
 def ensure_lines(path: Path, lines: tuple[str, ...]) -> list[str]:
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    text = read_bytes_as_text(path)
     have = {l.strip() for l in text.splitlines()}
     missing = [l for l in lines if l not in have]
     if missing:
@@ -379,8 +388,7 @@ def ensure_excluded(root: Path) -> dict:
 
 
 def cmd_check(root: Path) -> dict:
-    path = root / LOCAL
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    text = read_bytes_as_text(root / LOCAL)
     if not managed(text):
         return {"missing": True, "changed": [], "added": [], "removed": []}
     stored, current = stored_sources(text), extract(root)["sources"]
@@ -393,22 +401,26 @@ def cmd_check(root: Path) -> dict:
 
 def cmd_apply(root: Path, section: str, source: str, append: bool) -> dict:
     draft = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
-    if "project-harness:" in draft:
+    if "<!-- project-harness:" in draft:
         raise SystemExit("project-harness: the draft contains a project-harness marker; send only the section body.")
     path = root / LOCAL
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    text = read_bytes_as_text(path)
     sources = extract(root)["sources"] if section == "facts" else None
     written = write_atomic(path, splice(text, section, draft, append, sources))
     return {"file": str(path), "written": written, "added_lines": ensure_excluded(root)}
 
 
 def main() -> None:
+    root_help = "repo root (default: the work tree holding the cwd)"
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", type=Path, help="repo root (default: the work tree holding the cwd)")
+    parser.add_argument("--root", type=Path, help=root_help)
+    # SUPPRESS: a subcommand default would overwrite a --root given before the subcommand.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--root", type=Path, default=argparse.SUPPRESS, help=root_help)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("extract")
-    sub.add_parser("check")
-    apply = sub.add_parser("apply")
+    sub.add_parser("extract", parents=[common])
+    sub.add_parser("check", parents=[common])
+    apply = sub.add_parser("apply", parents=[common])
     apply.add_argument("--section", choices=SECTIONS, required=True)
     apply.add_argument("--from", dest="source", required=True, help="draft file, or - for stdin")
     apply.add_argument("--append", action="store_true", help="add only the draft's lines not already present")
