@@ -21,7 +21,7 @@ Applies to every project. Project-specific architecture and conventions go in th
 
 ## Comments
 - **A project's own comment convention wins** (a new one lives at `conventions/comments.md`). This section is the floor for projects without one; never treat both as authority. **When the project runs a check, its thresholds come from that check** (hook or linter config) and both documents are copies of it; **without a check, the project's prose is the authority** and this section covers only what it leaves out. Borrow no numbers from other repos.
-- **Comments are written for humans**, not as memos to an agent. Before writing, ask: "would a colleague in code review find this useful, or skip it?"
+- **Comments are written for humans**: would a colleague in code review find it useful, or skip it?
 - Write the **constraint** and the **consequence of breaking it**, in one or two sentences. Leave out the derivation: measurements, probability estimates, compared alternatives, overturned hypotheses.
 - Those have their own homes: design doc / decision log / commit message / git history. **One argument stored twice drifts apart**, and the comment is the copy most likely to go stale and least maintained. To give the reason, point to it ("rationale in §11"); keep one copy.
 - **Code carries no history** ("first version was wrong", "fixed in v1.2.5", "changed after review"). That is git's job; a reader of the code needs none of your detours.
