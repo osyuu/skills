@@ -12,3 +12,4 @@ A harness regression reaches a machine that the implementation workflow's own te
 ## Prior requests
 
 - Proposed again during a review of whether the repo meets its goals: an empty `harness/tests/run.sh` left after the removal exited 0 and was mistaken for a passing suite. It was deleted so the absence is visible.
+- Proposed again on 2026-12-21, for the `check_imports.py` that verified project-harness decisions 9 and 16: declined, since the condition to reconsider has not occurred. The script stays outside the repo.
