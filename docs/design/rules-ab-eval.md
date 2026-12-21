@@ -79,6 +79,7 @@ The standard is fixed before results are seen; changing it after a run means a n
 
 - Auto-memory location is keyed by working directory, so a unique path isolates it. Inferred from the existing `~/.claude/projects/-Users-phil/memory/` layout; verify first during implementation.
 - `--disallowedTools "Bash(git push*)"` blocks push in `-p` mode under `acceptEdits`.
+- Seen once, 2026-12-21: `claude -p` started in a git repo under `/private/tmp/...` loaded neither `CLAUDE.md` nor `CLAUDE.local.md`; the same files under `~/` loaded. Cause not found. Until it is, run worktrees outside the system temp directory.
 
 ## Acceptance
 

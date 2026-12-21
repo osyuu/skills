@@ -61,8 +61,12 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 12. **Existing handwritten file**: on first run, its whole content moves into Notes unchanged, then markers and the other sections are added.
 13. **Git exclusion**: add `CLAUDE.local.md` and `.worktreeinclude` to `.git/info/exclude` if absent. Never edit the team's `.gitignore`.
 14. **Worktrees**: create or update `.worktreeinclude` with a `CLAUDE.local.md` line. Manual `git worktree add` is not covered; the A/B tool copies the file itself, since there it is a variable.
+15. **Commit format per repo**: `CLAUDE.local.md` cannot loosen the commit gate, since the gate is a hook. `harness/hooks/git_gate.py` reads `git config --local osyuu.commitPattern`: when set, a subject must match that regex instead of Conventional Commits; when unset, behaviour is unchanged. When the user picks the team's commit format in Overrides, the skill proposes the pattern (e.g. `^[A-Z][A-Z0-9]+-[0-9]+ ` for `TODO-12 add filter`) and, on approval, sets it with `git config --local`; the override entry names the key. `.git/config` is per clone, like `CLAUDE.local.md`.
 
 ## Rejected alternatives
+
+- **Overrides only, gate unchanged**: the gate still refuses the team's format, so the override is unenforceable.
+- **Gate skips repos with a commitlint config**: a team format often has no commitlint config.
 
 - **A separate plugin**: cleaner split, but one more install and a `bootstrap/install.sh` change.
 - **Model reads the whole repo unaided**: less stable than a script for facts a script can read.
@@ -95,3 +99,6 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 - Given `claude --worktree`, then the new worktree contains `CLAUDE.local.md`.
 - Given any run, then the team's `CLAUDE.md` and `.gitignore` are unchanged.
 - Given the script on a repo with none of the v1 files, then it emits valid JSON listing what it found (possibly nothing) and exits 0.
+- Given `osyuu.commitPattern` unset, then the gate accepts and refuses exactly what it does today.
+- Given `osyuu.commitPattern` set to `^[A-Z][A-Z0-9]+-[0-9]+ `, then `TODO-7 add toggle` passes the gate and `add toggle` is refused with a message naming the pattern.
+- Given the user picks the team format in Overrides and approves, then `git config --local osyuu.commitPattern` is set and the override entry names it.
