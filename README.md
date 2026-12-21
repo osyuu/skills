@@ -35,6 +35,14 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 
 退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
 
+## 設計文件（`docs/design/`）
+
+| | |
+|---|---|
+| `rules-inventory.md` | `global-rules.md` 每一條規則的分類：為什麼存在（World／Patch／Binding）、該放哪一層。Patch 是在糾正模型壞習慣的規則，換模型後可能就不需要了 |
+| `rules-ab-eval.md` | **暫停中，沒有實作。** 量測工具：同一組設好陷阱的題目，用兩版 global rules 各跑幾次，評分後並列比較，用來判斷某條 Patch 規則還有沒有作用。對象是 global rules，不是專案級 harness。**新模型發布時**，或對某條規則拿不定主意時，再拿出來補完 spec 並實作 |
+| `project-harness.md` | `project-harness` skill 的規格 |
+
 ## 用之前
 
 更新會自己發生：`install.sh` 替第三方 marketplace 開了 `autoUpdate`，互動 session 送出第一則訊息後十分鐘內拉新版；要立刻更新就重跑 `install.sh`。而 skill 全文是在被叫用的
