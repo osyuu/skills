@@ -1,6 +1,6 @@
 # Project harness
 
-Status: decided in grilling, 2026-12-21. Not implemented.
+Status: decided in grilling, 2026-12-21. Implemented in `harness/skills/project-harness/`.
 
 ## Problem
 
@@ -73,10 +73,13 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 - **`WorktreeCreate` hook**: replaces git's worktree creation wholesale and disables `.worktreeinclude`.
 - **Mining lessons from transcripts**: the user chose manual triggering.
 
+## Verified assumptions
+
+- A file excluded only through `.git/info/exclude` and listed in `.worktreeinclude` is copied into a `claude --worktree` worktree.
+- Block-level HTML comments in `CLAUDE.local.md` are stripped before injection: the model saw the file's visible lines and `CLAUDE.md`, but not a token placed in a comment.
+
 ## Unverified assumptions
 
-- A file excluded through `.git/info/exclude` counts as "ignored by git" for `.worktreeinclude`. Verify first.
-- HTML comment markers are stripped from `CLAUDE.local.md`. If not, they cost a few tokens; nothing breaks.
 - `EnterWorktree` honours `.worktreeinclude` (docs do not name it).
 
 ## Acceptance

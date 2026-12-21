@@ -27,6 +27,12 @@ plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝�
 
 hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
 
+## Skills（`osyuu-harness`）
+
+| | |
+|---|---|
+| `project-harness` | 維護每個 repo 的個人 `CLAUDE.local.md`：從 repo 檔案整理 Facts（驗證步驟、架構邊界）、提出與團隊慣例不同之處（Overrides）、記錄附證據的 Lessons。每一段都先給你看 diff，核准才寫；Notes 是你手寫的，從不動。只能手動叫用：`/project-harness`、`/project-harness lesson` |
+
 退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
 
 ## 用之前
