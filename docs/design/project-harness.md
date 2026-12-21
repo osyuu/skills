@@ -85,6 +85,8 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 ## Unverified assumptions
 
 - `EnterWorktree` honours `.worktreeinclude` (docs do not name it).
+- `claude --worktree` copies `CLAUDE.local.md` end to end with the skill running (the mechanism alone is verified above).
+- Declining a draft in an interactive session leaves the file unchanged (headless runs only so far).
 
 ## Acceptance
 
