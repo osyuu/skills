@@ -6,7 +6,7 @@
 
   extract  print repo facts as JSON (read-only)
   check    compare the source hashes stored in CLAUDE.local.md with the current files
-  apply    write one section of CLAUDE.local.md from a draft file, atomically
+  apply    write one section of CLAUDE.local.md from a draft, and reconcile its imports fence, atomically
 
 The default root is the cwd's work tree, whose CLAUDE.local.md is the one Claude Code loads there.
 Never writes CLAUDE.md or .gitignore. Design: docs/design/project-harness.md.
@@ -28,6 +28,9 @@ HEADINGS = {"facts": "Facts", "overrides": "Overrides", "lessons": "Lessons"}
 SOURCES_RE = re.compile(r"^<!-- project-harness:sources (\{.*\}) -->$", re.M)
 SKIP_DIRS = {"node_modules", "build", "Pods", "DerivedData", "Carthage", "vendor"}
 SEARCH_DEPTH = 2
+AGENTS = "AGENTS.md"
+# How each team file imports AGENTS.md, relative to itself.
+TEAM_FILES = {"CLAUDE.md": r"(?:\./)?AGENTS\.md", ".claude/CLAUDE.md": r"\.\./AGENTS\.md"}
 COMMITLINT = (
     "commitlint.config.js", "commitlint.config.cjs", "commitlint.config.mjs", "commitlint.config.ts",
     ".commitlintrc", ".commitlintrc.json", ".commitlintrc.yml", ".commitlintrc.yaml",
@@ -260,9 +263,7 @@ def extract(root: Path) -> dict:
     for path in config.values():
         read(path)
 
-    agent_docs = [n for n in ("CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md") if (root / n).is_file()]
-    for path in agent_docs:
-        read(path)
+    docs, _ = agent_docs(root, read)
 
     return {
         "root": str(root),
@@ -270,9 +271,47 @@ def extract(root: Path) -> dict:
         "commands": commands,
         "config": config,
         "layout": layout(root),
-        "agent_docs": agent_docs,
+        "agent_docs": docs,
         "sources": dict(sorted(sources.items())),
     }
+
+
+def agent_docs(root: Path, read) -> tuple[list[dict], bool]:
+    """Team instruction files with whether Claude Code loads each, and whether AGENTS.md needs our import.
+
+    CLAUDE.md and .claude/CLAUDE.md always load. CLAUDE.local.md turns off Claude Code's default AGENTS.md loading,
+    so AGENTS.md loads only through our import (needed when neither team CLAUDE file exists) or one in a team file.
+    The import match is a token search outside HTML comments, code blocks and code spans, where Claude Code skips
+    imports. It misses absolute, `~/` and chained imports and the `claude-md-and-agents-md` setting. A miss only
+    makes Facts repeat what AGENTS.md states.
+    """
+    texts = {n: read(n) for n in ("CLAUDE.md", AGENTS, ".claude/CLAUDE.md") if (root / n).is_file()}
+    team = [n for n in TEAM_FILES if n in texts]
+    needs_import = AGENTS in texts and not team
+    docs = [{"path": n, "loaded": True} for n in team]
+    if AGENTS in texts:
+        imported = any(re.search(rf"(?<![\w`])@{TEAM_FILES[n]}(?!\S)", import_text(texts[n])) for n in team)
+        docs.append({"path": AGENTS, "loaded": needs_import or imported})
+    return docs, needs_import
+
+
+def import_text(text: str) -> str:
+    """Markdown with HTML comments, fenced code blocks and indented code blocks removed.
+
+    An unclosed comment or fence runs to the end of the file, as in CommonMark.
+    """
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
+    kept, fence, after_blank = [], None, True
+    for line in text.splitlines():
+        if fence:
+            if re.match(" {0,3}" + fence + fence[0] + r"*\s*$", line):
+                fence = None
+        elif m := re.match(r" {0,3}(`{3,}(?!.*`)|~{3,})", line):
+            fence = m.group(1)
+        elif not (after_blank and re.match(r" {4}|\t", line)):
+            after_blank = not line.strip()
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def layout(root: Path) -> list[str]:
@@ -336,6 +375,15 @@ def splice(text: str, section: str, draft: str, append: bool, sources: dict[str,
     if sources is not None:
         head = f"<!-- project-harness:sources {json.dumps(sources, sort_keys=True, separators=(',', ':'))} -->\n"
     return text[:b] + head + (body + "\n" if body else "") + text[e:]
+
+
+def with_imports(text: str, lines: list[str]) -> str:
+    """Set the imports fence's body, adding the fence at the top of the file when it has none."""
+    begin, end = fence("imports", "begin"), fence("imports", "end")
+    if begin not in text and end not in text:
+        text = f"{begin}\n{end}\n\n" + text
+    b, e = region(text, "imports")
+    return text[:b] + "".join(l + "\n" for l in lines) + text[e:]
 
 
 def read_bytes_as_text(path: Path) -> str:
@@ -406,8 +454,10 @@ def cmd_apply(root: Path, section: str, source: str, append: bool) -> dict:
     path = root / LOCAL
     text = read_bytes_as_text(path)
     sources = extract(root)["sources"] if section == "facts" else None
-    written = write_atomic(path, splice(text, section, draft, append, sources))
-    return {"file": str(path), "written": written, "added_lines": ensure_excluded(root)}
+    _, needs_import = agent_docs(root, lambda rel: (root / rel).read_text(encoding="utf-8", errors="replace"))
+    imports = [f"@{AGENTS}"] if needs_import else []
+    written = write_atomic(path, with_imports(splice(text, section, draft, append, sources), imports))
+    return {"file": str(path), "written": written, "imports": imports, "added_lines": ensure_excluded(root)}
 
 
 def main() -> None:

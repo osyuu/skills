@@ -13,6 +13,8 @@ The first use, checking the slimmed Honest reporting section (`d2c7dee`), fell a
 - A new model ships: check which Patch rows in `rules-inventory.md` still change behaviour.
 - The user is unsure whether to keep, delete or reword a specific rule.
 
+A result that a Patch rule changes behaviour for some models only also reopens per-model rule injection in `session_context` (`paper-2609-patterns.md`, item 3).
+
 Before resuming, refine the open questions from grilling and pick the comparison from the Patch rows at that time.
 
 ## Goal
