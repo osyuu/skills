@@ -11,8 +11,11 @@ clean -f、checkout/restore 整個工作區。寧可誤問，不可漏問：整�
 
 擋（`deny`，改 message 就過）：subject 不符全域規範的 Conventional Commits。
 commit 落在的 repo 設了 `git config --local osyuu.commitPattern` 時，改成 subject 要符合那個
-regex（re.search），不查 Conventional Commits；regex 寫壞了就擋下並說是 pattern 壞了。
-落在哪個 repo：hook 給的 cwd，再依序套同一條指令裡前面的 `cd <字面路徑>` 與 `git -C`。
+regex（re.search），不查 Conventional Commits；regex 寫壞或不是 UTF-8 就擋下並說是 pattern 壞了。
+落在哪個 repo：hook 給的 cwd，再依序套同一條指令裡前面 subshell 外的 `cd <字面路徑>` 與 `git -C <字面路徑>`。
+其他換目錄的寫法（路徑不是字面、帶旗標或重導向的 `cd`、`cd -`、pushd/popd、subshell 裡的 `cd`、
+GIT_DIR、--git-dir）讓落點不確定：subject 符合 Conventional Commits 或任一候選 repo 的 pattern 就放行，
+候選是 hook 的 cwd 加上讀得出的每個路徑。不憑猜的 repo 擋：沒設 pattern 會放行的指令，設了也照樣放行。
 寧可漏擋，不可誤擋：只認在指令開頭位置的 `git commit`，只認字面看得到的 message
 （-m、heredoc）；帶 `$` 的、-F 檔案、開編輯器都放行。只查格式，不查英文或「why」。
 同一條指令裡 deny 優先於 ask：先問了強制 push，按下去會連格式不對的 commit 一起跑。
@@ -68,7 +71,8 @@ def classify(sub: str, args: str) -> str | None:
 
 
 def segments(command: str) -> list[str]:
-    """照 shell 的引號與 heredoc 把指令切成一段段簡單指令；heredoc 內文跟著它那一段。"""
+    """照 shell 的引號與 heredoc 把指令切成一段段簡單指令；heredoc 內文跟著它那一段。
+    沒被引號包住的 `(`、`)` 自成一段，讓 commit_target 看得出哪個 `cd` 在 subshell 裡。"""
     out, cur, quote, heredocs = [], [], None, []
     i = 0
     while i < len(command):
@@ -107,6 +111,8 @@ def segments(command: str) -> list[str]:
             continue
         if c in ";&|()\n":
             out.append("".join(cur))
+            if c in "()":
+                out.append(c)
             cur = []
             i += 1
             continue
@@ -149,62 +155,84 @@ def subject(args: str) -> str | None:
 
 PATTERN_KEY = "osyuu.commitPattern"
 CD = re.compile(r"^\s*cd\s+(.+?)\s*$", re.S)
+DIR_CHANGE = re.compile(r"(?:^|\s)(?:cd|pushd|popd)(?=\s|$)(.*)", re.S)
 DASH_C = re.compile(r"\s-C\s+(\S+)")
+GIT_DIR = re.compile(r"(?:^|\s)(?:GIT_DIR|--git-dir)=(\S*)")
 
 
-def literal_path(word: str) -> str | None:
+def literal_paths(text: str) -> list[str | None]:
+    """Each shell word of text as a path; None for a flag, a redirection or an expansion."""
     try:
-        parts = shlex.split(word)
+        words = shlex.split(text)
     except ValueError:
-        return None
-    if len(parts) != 1 or "$" in parts[0] or "`" in parts[0]:
-        return None
-    return os.path.expanduser(parts[0])
+        return [None]
+    return [None if re.match(r"-|.*[$`<>]", w, re.S) else os.path.expanduser(w) for w in words]
 
 
-def commit_dir(cwd: str, before: list[str], git_opts: str) -> str:
-    """The directory `git commit` runs in; a `cd` or `-C` whose path is not literal is skipped."""
-    d = cwd
+def literal_path(text: str) -> str | None:
+    paths = literal_paths(text)
+    return paths[0] if len(paths) == 1 else None
+
+
+def dir_changes(before: list[str], git_opts: str) -> list[tuple[str | None, bool]]:
+    """Each directory change ahead of `git commit`: its path if readable, and whether it surely applies.
+    Only a literal `cd <path>` outside a subshell and a literal `-C <path>` surely apply."""
+    changes, depth = [], 0
     for seg in before:
-        m = CD.match(seg)
-        path = literal_path(m.group(1)) if m else None
+        if seg in ("(", ")"):
+            depth += 1 if seg == "(" else -1
+            continue
+        cd = CD.match(seg)
+        path = literal_path(cd.group(1)) if cd else None
         if path:
-            d = os.path.join(d, path)
+            changes.append((path, depth == 0))
+            continue
+        m = DIR_CHANGE.search(seg)
+        if m:
+            changes += [(p, False) for p in literal_paths(m.group(1)) if p] or [(None, False)]
+        changes += [(literal_path(v), False) for v in GIT_DIR.findall(seg)]
     for word in DASH_C.findall(git_opts):
         path = literal_path(word)
+        changes.append((path, path is not None))
+    changes += [(literal_path(v), False) for v in GIT_DIR.findall(git_opts)]
+    return changes
+
+
+def commit_target(cwd: str, before: list[str], git_opts: str) -> list[str | None]:
+    """The repos `git commit` may land in. One when every directory change surely applies; otherwise
+    the hook cwd, each path read along the way, and None for a repo the gate cannot name."""
+    changes = dir_changes(before, git_opts)
+    d, candidates = cwd, [cwd]
+    for path, _ in changes:
         if path:
             d = os.path.join(d, path)
-    return d
+            candidates.append(d)
+    return [d] if all(sure for _, sure in changes) else candidates + [None]
 
 
-def commit_pattern(repo: str) -> str | None:
+def commit_pattern(repo: str) -> bytes | None:
     try:
-        out = subprocess.run(
-            ["git", "-C", repo, "config", "--local", "--get", PATTERN_KEY], capture_output=True, text=True
-        )
-    except OSError:
+        out = subprocess.run(["git", "-C", repo, "config", "--local", "--get", PATTERN_KEY], capture_output=True)
+    except (OSError, ValueError):
         return None
     # Only the newline git appends is stripped: a pattern may end in a significant space.
-    value = out.stdout.removesuffix("\n") if out.returncode == 0 else ""
+    value = out.stdout.removesuffix(b"\n") if out.returncode == 0 else b""
     return value or None
 
 
-def commit_problem(args: str, repo: str) -> str | None:
-    s = subject(args)
-    if s is None or s.startswith(GIT_GENERATED):
-        return None
-    pattern = commit_pattern(repo)
+def format_problem(s: str, pattern: bytes | None) -> str | None:
     if pattern:
         try:
-            matched = re.search(pattern, s)
-        except re.error as e:
+            text = pattern.decode()
+            matched = re.search(text, s)
+        except (UnicodeDecodeError, re.error, RecursionError, OverflowError) as e:
             return (
-                f"this repo's {PATTERN_KEY} `{pattern}` is not a valid regex ({e}). Fix it with "
+                f"this repo's {PATTERN_KEY} `{pattern.decode(errors='backslashreplace')}` is not a valid regex ({e}). Fix it with "
                 f"`git config --local {PATTERN_KEY} '<regex>'` or drop it with `git config --local --unset {PATTERN_KEY}`, then commit again."
             )
         if not matched:
             return (
-                f"commit message '{s}' does not match this repo's commit pattern `{pattern}` "
+                f"commit message '{s}' does not match this repo's commit pattern `{text}` "
                 f"(git config --local {PATTERN_KEY}). Rewrite the subject to match, then commit again."
             )
         return None
@@ -216,6 +244,24 @@ def commit_problem(args: str, repo: str) -> str | None:
             f"with type one of {TYPES.replace('|', ' | ')}, scope optional, one space after the colon, then commit again."
         )
     return None
+
+
+def commit_problem(args: str, repos: list[str | None]) -> str | None:
+    """A repo of None is one the gate cannot name, held to Conventional Commits as before the pattern existed."""
+    s = subject(args)
+    if s is None or s.startswith(GIT_GENERATED):
+        return None
+    problems = []
+    for repo in repos:
+        problem = format_problem(s, commit_pattern(repo) if repo else None)
+        if problem is None:
+            return None
+        if problem not in problems:
+            problems.append(problem)
+    if len(problems) == 1:
+        return problems[0]
+    options = " ".join(f"({n}) {p}" for n, p in enumerate(problems, 1))
+    return f"the gate cannot tell which repo this commit lands in; a subject that fits any of them passes. {options}"
 
 
 def verdict(decision: str, reason: str) -> dict:
@@ -233,7 +279,7 @@ def decide(command: str, cwd: str) -> dict | None:
     for i, seg in enumerate(segs):
         m = GIT_AT_START.match(seg)
         if m and m.group(1) == "commit":
-            problem = commit_problem(" " + seg[m.end():], commit_dir(cwd, segs[:i], seg[: m.start(1)]))
+            problem = commit_problem(" " + seg[m.end():], commit_target(cwd, segs[:i], seg[: m.start(1)]))
             if problem:
                 return verdict("deny", f"osyuu-harness: {problem}")
     for m in GIT_ANYWHERE.finditer(command):
