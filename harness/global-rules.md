@@ -11,8 +11,8 @@ Applies to every project. Project-specific architecture and conventions go in th
 
 ## Communication
 - Reply in **Traditional Chinese**; code, identifiers, commit messages and technical terms stay in English.
-- **Chinese covers what the user reads**: replies, reports, artifacts. **Reasoning goes in English**, the model's home language: thinking, sub-agent briefs and reviewer prompts stay in English.
-- **Every document an agent consumes is written in English**: `SKILL.md` and its reference files, `CLAUDE.md` / `AGENTS.md`, `.out-of-scope/`, and any hook output addressed to the model. Exception: Chinese trigger words in a `description`, since the user types those.
+- **Chinese covers what the user reads**: replies, reports, artifacts. Thinking, sub-agent briefs and reviewer prompts are in English.
+- **Documents an agent reads are in English** (`SKILL.md` and its references, `CLAUDE.md` / `AGENTS.md`, `.out-of-scope/`, hook output), except Chinese trigger words in a `description`.
 
 ## Honest reporting
 - Report results as they happened: a failure is reported as a failure, with the actual output; a skipped step is named as skipped.
@@ -24,9 +24,9 @@ Applies to every project. Project-specific architecture and conventions go in th
 - **Comments are written for humans**: would a colleague in code review find it useful, or skip it?
 - Write the **constraint** and the **consequence of breaking it**, in one or two sentences. Leave out the derivation: measurements, probability estimates, compared alternatives, overturned hypotheses.
 - Those have their own homes: design doc / decision log / commit message / git history. **One argument stored twice drifts apart**, and the comment is the copy most likely to go stale and least maintained. To give the reason, point to it ("rationale in §11"); keep one copy.
-- **Code carries no history** ("first version was wrong", "fixed in v1.2.5", "changed after review"). That is git's job; a reader of the code needs none of your detours.
+- **Code carries no history** ("fixed in v1.2.5", "changed after review"); that is git's job.
 - Exception: **a trap that gets deleted unless written down** (e.g. dropping `NOT NULL` jams a counter forever) earns one line, because it guards an invariant, not a narrative.
-- **No verification narrative** ("both reviewers caught it", "fault-injected to confirm"). It proves you were diligent, not how the system works; it belongs in the commit message.
+- **No verification narrative** ("both reviewers caught it"); it belongs in the commit message.
 - **No gate watches this**; it rests on self-discipline. **The same test applies to `SKILL.md` and always-loaded guides**: those load whole on every invocation, which costs more than a comment.
 
 ## Workflow
