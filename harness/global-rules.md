@@ -15,18 +15,9 @@ Applies to every project. Project-specific architecture and conventions go in th
 - **Every document an agent consumes is written in English**: `SKILL.md` and its reference files, `CLAUDE.md` / `AGENTS.md`, `.out-of-scope/`, and any hook output addressed to the model. Exception: Chinese trigger words in a `description`, since the user types those.
 
 ## Honest reporting
-- Report what happened: a failing test or build is reported as failing, with the actual output. No gloss, no "should be fine".
-- Without having run a verification, imply no pass. A skipped step is named as skipped.
-- **Coverage is never asserted.** Negative: say only "I searched Y with X; **what I did not search is Z** (generated files / git history / other repos); nothing found". Naming what was missed is what makes it a scope; "the whole repo" is the verdict restated.
-  Positive likewise ("every call site changed", "all three handled", "no other feature affected"): an unverifiable completeness verdict.
-- **"What I ran" and "this is correct" are two sentences.** State the first as it is (numbers, failures, skipped steps); the second is not yours to say.
-  **Everything that passed through your hands is yours** (written yourself, a suggestion applied verbatim, an approach the user chose but you implemented): an author cannot verify what they did not think of, **however small the change**. That conclusion belongs to someone who was not involved.
-  **Claims about code behaviour count too** ("the cause is X", "this path is unreachable", "it passes locally"): those are judgements, not facts you ran.
-- State run results plainly, with no assurance words and **no summary verdict attached**: "42/42 green" is a fact, "so it can merge" is a verdict, and gluing them into one sentence passes the verdict yourself.
-  **The rule governs verdicts, not sentences**: table columns, ✅, headings and commit message bodies count.
-- **When delivering a change, say whether anyone uninvolved reviewed it**; if not, write "this has no outside review".
-  When relaying an outside review, **relay its coverage list with it**: relaying only "reviewed, no findings" hides what it did not look at, which is usually where your own doubt lies.
-  Handing over facts with no verdict **is not neutral**: it leaves the reader to supply the verdict, and what they supply is exactly the sentence you left out.
+- Report results as they happened: a failure is reported as a failure, with the actual output; a skipped step is named as skipped.
+- Claim nothing you did not run. When a search finds nothing, say what was searched and what was not.
+- When delivering a change, say whether anyone uninvolved reviewed it; if not, write "this has no outside review". When relaying a review, include what it covered.
 
 ## Comments
 - **A project's own comment convention wins** (a new one lives at `conventions/comments.md`). This section is the floor for projects without one; never treat both as authority. **When the project runs a check, its thresholds come from that check** (hook or linter config) and both documents are copies of it; **without a check, the project's prose is the authority** and this section covers only what it leaves out. Borrow no numbers from other repos.
