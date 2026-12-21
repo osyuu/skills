@@ -78,7 +78,7 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 - **SessionStart staleness hook**: a cost on every session for a check that matters only when updating.
 - **Home-directory file plus `@~/` import** (the docs' worktree advice): `CLAUDE.local.md` itself is still absent from new worktrees, and the import triggers an approval dialog.
 - **`WorktreeCreate` hook**: replaces git's worktree creation wholesale and disables `.worktreeinclude`.
-- **Mining lessons from transcripts**: the user chose manual triggering.
+- **Mining lessons from transcripts**: see `.out-of-scope/transcript-lesson-mining.md`.
 
 ## Verified assumptions
 
