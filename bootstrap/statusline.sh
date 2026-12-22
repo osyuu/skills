@@ -112,7 +112,7 @@ parsed=$(echo "$input" | jq -r '
   (.cost.total_lines_added // 0 | tostring),
   (.cost.total_lines_removed // 0 | tostring),
   (.cost.total_duration_ms // 0 | tostring),
-  (.context_window.context_window_size // 0 | tostring),
+  (.context_window.total_input_tokens // 0 | tostring),
   (.worktree.name // ""),
   "END"
 ' 2>/dev/null) || fallback_prompt "─ │ parse error"
@@ -130,7 +130,7 @@ parsed=$(echo "$input" | jq -r '
   IFS= read -r lines_add
   IFS= read -r lines_rm
   IFS= read -r duration_ms
-  IFS= read -r ctx_size
+  IFS= read -r ctx_tokens
   IFS= read -r wt_name
   IFS= read -r _sentinel
 } <<< "$parsed"
@@ -195,13 +195,13 @@ else pct_color="$GREEN"; fi
 ctx_warn=""
 if (( pct_int >= 90 )); then ctx_warn="${RED}${S_WARN}${RST}"; fi
 
-# 上下文視窗大小（僅在 model display_name 不包含 context 資訊時才顯示）
-ctx_size_int=${ctx_size:-0}
+# 已用 token 數。不要改標 context_window_size：used_percentage 的分母是 auto-compact window，
+# 不是模型上限，並排會變成「400k 的 11%」標著 1M。JSON 沒有提供 auto-compact window 的大小。
+ctx_tokens_int=${ctx_tokens%.*}
+ctx_tokens_int=${ctx_tokens_int:-0}
 ctx_label=""
-if [[ "$model" != *context* && "$model" != *Context* ]]; then
-  if (( ctx_size_int >= 1000000 )); then ctx_label=" ${GRAY}1M${RST}"
-  elif (( ctx_size_int >= 200000 )); then ctx_label=" ${GRAY}200k${RST}"
-  fi
+if (( ctx_tokens_int >= 1000 )); then ctx_label=" ${GRAY}$(( (ctx_tokens_int + 500) / 1000 ))k${RST}"
+elif (( ctx_tokens_int > 0 )); then ctx_label=" ${GRAY}${ctx_tokens_int}${RST}"
 fi
 
 # ═══════════════════════════════════════════════════════════════
