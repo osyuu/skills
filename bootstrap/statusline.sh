@@ -30,21 +30,22 @@ fi
 # 色彩與符號
 # ═══════════════════════════════════════════════════════════════
 
-RST='\033[0m'
-CYAN='\033[36m'
-BLUE='\033[34m'
-GRAY='\033[90m'
-DIM='\033[2m'
-YELLOW='\033[33m'
-GREEN='\033[32m'
-RED='\033[31m'
-MAGENTA='\033[35m'
+CSI=$'\033['
+RST=$'\033[0m'
+CYAN=$'\033[36m'
+BLUE=$'\033[34m'
+GRAY=$'\033[90m'
+DIM=$'\033[2m'
+YELLOW=$'\033[33m'
+GREEN=$'\033[32m'
+RED=$'\033[31m'
+MAGENTA=$'\033[35m'
 
 # Anthropic 品牌紫 (#7266EA)
 if (( USE_TRUECOLOR )); then
-  PURPLE='\033[38;2;114;102;234m'
+  PURPLE=$'\033[38;2;114;102;234m'
 else
-  PURPLE='\033[35m'
+  PURPLE=$'\033[35m'
 fi
 
 # 符號集
@@ -87,7 +88,7 @@ fi
 # ═══════════════════════════════════════════════════════════════
 
 fallback_prompt() {
-  printf '%b' "${GRAY}${1:-─}${RST}"
+  printf '%s' "${GRAY}${1:-─}${RST}"
   exit 0
 }
 
@@ -99,7 +100,9 @@ command -v jq &>/dev/null || fallback_prompt "─ │ jq not found"
 
 input=$(cat)
 
-parsed=$(echo "$input" | jq -r '
+# 欄位值會直接印到終端機：目錄名可以合法含 ESC，不濾掉就會被當控制序列執行；
+# 含換行則會讓下面逐行 read 的欄位錯位。
+parsed=$(printf '%s' "$input" | jq -r '[
   (.model.display_name // ""),
   (.context_window.used_percentage // 0 | tostring),
   (.cost.total_cost_usd // 0 | tostring),
@@ -115,6 +118,7 @@ parsed=$(echo "$input" | jq -r '
   (.context_window.total_input_tokens // 0 | tostring),
   (.worktree.name // ""),
   "END"
+] | .[] | tostring | gsub("[\\x{00}-\\x{1f}\\x{7f}-\\x{9f}]"; "")
 ' 2>/dev/null) || fallback_prompt "─ │ parse error"
 
 {
@@ -168,9 +172,9 @@ elif (( USE_TRUECOLOR )); then
   # 真彩色漸層：每格獨立上色
   for (( i=0; i<10; i++ )); do
     if (( i < bar_filled )); then
-      bar+="\\033[38;2;${GRAD_R[$i]};${GRAD_G[$i]};${GRAD_B[$i]}m█"
+      bar+="${CSI}38;2;${GRAD_R[$i]};${GRAD_G[$i]};${GRAD_B[$i]}m█"
     else
-      bar+="\\033[38;2;60;60;60m░"
+      bar+="${CSI}38;2;60;60;60m░"
     fi
   done
   bar+="${RST}"
@@ -365,4 +369,5 @@ done
 # ═══════════════════════════════════════════════════════════════
 
 # 只輸出兩行（Claude Code 有自己的輸入提示符，不需要我們的 ❯）
-printf '%b\n%b' "$line1" "$line2"
+# 用 %s 不用 %b：%b 會把目錄名裡的字面 \033 還原成 ESC，繞過上面 jq 的過濾。
+printf '%s\n%s' "$line1" "$line2"
