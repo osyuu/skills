@@ -1,4 +1,4 @@
-import type { ActionEntry, ChangeEntry, Doubt, Entry, Label, Side, Withheld } from './model'
+import type { ActionEntry, ChangeEntry, Doubt, Entry, GapEntry, Label, Side, Withheld } from './model'
 import type { Host } from './host'
 import type { Log } from './log'
 import type { Location, Store } from './snapshot'
@@ -475,6 +475,10 @@ export const createRecorder = (host: Host, log: Log, folder: string, projectDir:
         const status = new Map(log.entries.flatMap(entry => (entry.kind === 'agent' && entry.status ? [[entry.id, entry.status] as const] : [])))
         for (const [id, last] of status) if (last === 'running' && !alive.has(id)) record({ kind: 'agent', at: await host.now(), id, status: 'ended' })
       }
+      // The session that opened these is gone, and only it knew their ids: nothing else would ever close them.
+      const left = new Map<string, GapEntry>()
+      for (const entry of log.entries) if (entry.kind === 'gap') left.set(entry.id, entry)
+      for (const gap of left.values()) if (gap.to === undefined) record({ ...gap, to: await host.now() })
       const tree = await treeOf(cwd)
       if (!tree && resumedFrom !== undefined) {
         record({ kind: 'gap', id: `${resumedFrom}-resumed`, at: resumedFrom, to: await host.now(), reason: '這段時間沒有在記錄' })
@@ -507,6 +511,8 @@ export const createRecorder = (host: Host, log: Log, folder: string, projectDir:
       await meet(call.agent)
       record({ kind: 'action', id: call.id, agent: call.agent, at: call.at, end: await host.now(), ...note })
     },
+    /** A command that may write is under way: what it changed is compared only once it ends. */
+    hasPending: () => [...running.values()].some(one => !one.isSkipped),
     hasBackground: () => [...trees.values()].some(tree => tree.background.size > 0),
     settled: async () => {
       await Promise.all([looseQueue, ...[...trees.values()].map(tree => tree.queue)])

@@ -157,7 +157,7 @@ export const register: Register = on => {
     }
     host = world
     try {
-      await $.command.register({ name: LIST, description: '看每個 agent 改了哪些檔案' })
+      await $.command.register({ name: LIST, description: '看每個 agent 改了哪些檔案', immediate: true })
       const { CLAUDE_PLUGIN_DATA: data } = await $.process.hookEnv()
       if (!data) throw new Error('CLAUDE_PLUGIN_DATA 沒有設定')
       await begin(world, data, await $.session.id(), e.cwd)
@@ -225,6 +225,7 @@ export const register: Register = on => {
       ...(e.description !== undefined && { description: e.description }),
     }
     await attempt(current => current.beginCommand(call))
+    redraw()
     let ran: ToolCallResult<'Bash'> | undefined
     try {
       ran = await next(e)
@@ -309,7 +310,7 @@ export const register: Register = on => {
     return { added: parts.reduce((sum, part) => sum + part.added, 0), removed: parts.reduce((sum, part) => sum + part.removed, 0) }
   }
 
-  const status = () => ({ isGit, isUnsaved, hasBackground: recorder?.hasBackground() ?? false, ...(failure !== undefined && { failure }) })
+  const status = () => ({ isGit, isUnsaved, hasPending: recorder?.hasPending() ?? false, hasBackground: recorder?.hasBackground() ?? false, ...(failure !== undefined && { failure }) })
 
   on('ui.render', { component: 'Pane', requestId: LIST }, async ($, e) => {
     await read($, revision)

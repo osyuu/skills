@@ -1,6 +1,6 @@
 # agent-watch
 
-Status: requirements decided in grilling, 2026-12-22; design below, same day. In implementation on `feat/agent-watch`. This file is the only statement of the rules; change them here.
+Status: requirements decided in grilling, 2026-12-22; design below, same day. Implemented in `agent-watch/`. This file is the only statement of the rules; change them here.
 
 ## Problem
 
@@ -30,7 +30,7 @@ Where they conflict, the first wins: recorded facts take the main position; anyt
 
 - Plugin `agent-watch`, a second plugin of this repo in the `osyuu` marketplace, separate from `harness` so it can be disabled alone.
 - A mod: hooks module in TypeScript/TSX.
-- Command `/agent-watch` opens the pane. It never opens by itself, and stays open for the session once opened.
+- Command `/agent-watch` opens the pane. It never opens by itself, and stays open for the session once opened. It runs at once while an agent works (`immediate`); queued, it could not show anything live.
 - Interface text is Traditional Chinese.
 
 ## Recording
@@ -212,6 +212,8 @@ Every hook runs the tool exactly once whatever happens in the recorder. An error
 
 ### Limits the pane states
 
+While a command that may write is running, the pane says its changes are listed only once it ends.
+
 Changes made through Bash to ignored files or outside the project are not seen. Neither are files inside a nested repository or a submodule. A permanent last line of the list says so.
 
 The pane cannot tell these, and they are accepted:
@@ -220,8 +222,9 @@ The pane cannot tell these, and they are accepted:
 - A script that writes into another work tree without the command naming it, or a daemon a plain command starts, is not recognised as a writer.
 - A command that writes and names a secret file is recorded without its text, since the text may hold the secret.
 
-## Verified and open
+## Verified
 
 - The API reports each agent's directory (`AgentInfo.cwd`), its worktree included.
-- Open: whether a mod shipped through the marketplace loads as in development.
-- `claude -p --resume` keeps the session id, which is what its records are found by. Open: the same for an interactive resume.
+- Installed from a git marketplace over HTTP, the mod loads from the plugin cache and records.
+- `--resume` keeps the session id, interactively and under `-p`, so earlier records are found.
+- After `/clear` recording goes on under the new session id.

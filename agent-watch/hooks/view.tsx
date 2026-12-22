@@ -15,6 +15,7 @@ export type Acts = {
 /** What every screen has to admit about the record as a whole. */
 export type Status = {
   isGit: boolean
+  hasPending: boolean
   hasBackground: boolean
   /** Why nothing is recorded at all, or why the disk refuses the record. */
   failure?: string
@@ -131,6 +132,7 @@ const Notices = ({ Box, Text }: Kit, watch: Watch, status: Status) => (
       <Text color="warning">{gapText(gap)}</Text>
     ))}
     {!status.isGit && <Text color="warning">這不是 git 專案：只追蹤編輯工具，Bash 改的檔案不會列出</Text>}
+    {status.hasPending && <Text dimColor>有指令正在執行，它改的檔案要等結束才會列出</Text>}
     {status.hasBackground && <Text color="warning">有背景指令或外部工具在跑：這段時間 Bash 的改動都列為來源不明</Text>}
   </Box>
 )

@@ -72,6 +72,13 @@ test('a resumed session keeps its records and marks the time it did not watch', 
   expect(watch.gaps.some(gap => gap.reason.includes('讀不出來'))).toBe(true)
 })
 
+test('a gap still open when the session ended closes on resume', async ($, on) => {
+  const old = [{ kind: 'gap', id: '1000-3', at: 1_000, reason: 'git' }, { kind: 'answer', at: 2_000, agent: MAIN, text: 'done' }]
+  const rig = await pluginRig($, on, world => world.files.set(LOG, `${old.map(entry => JSON.stringify(entry)).join('\n')}\n`))
+  const { gaps } = await rig.watch()
+  expect(gaps.map(gap => [gap.at, gap.to !== undefined])).toEqual([[1_000, true], [2_000, true]])
+})
+
 test('only session folders older than a week are deleted', async ($, on) => {
   const rig = await pluginRig($, on, world => {
     const now = new Date(2026, 11, 22, 14, 30).getTime()

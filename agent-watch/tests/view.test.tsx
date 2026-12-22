@@ -53,6 +53,17 @@ test('the list shows each agent, its files and what cannot be seen', async ($, o
   await pane.unmount()
 })
 
+test('while a command that may write runs, the pane says its changes are still to come', async ($, on) => {
+  const rig = await story($, on)
+  const pane = await mountPane($, 'agent-watch')
+  const command = await rig.bash(MAIN, 'sh a.sh')
+  await rig.tick()
+  expect(await shown(pane)).toContain('要等結束才會列出')
+  await command.end()
+  expect(await shown(pane)).not.toContain('要等結束才會列出')
+  await pane.unmount()
+})
+
 test('an ended agent folds, one that changed nothing says so, and an open pane follows along', async ($, on) => {
   const rig = await story($, on)
   await rig.finish('修登入', '做完了')
