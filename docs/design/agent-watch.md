@@ -161,10 +161,12 @@ agent-watch/
   hooks/classify.ts            pure: a Bash command -> labels, read-only or not, test outcome
   hooks/snapshot.ts            one private git store per work tree
   hooks/recorder.ts            attribution; the only writer of the log
+  hooks/host.ts                what the recorder needs from `$`, as a port tests can fill
   hooks/log.ts                 append, load, expire
   hooks/view.tsx               the three screens
   types/index.d.ts
   tests/*.test.ts(x)
+  tests/real-git.mjs           the attribution stories again, on real git
 ```
 
 The log is the one source of truth: an append-only list of entries (`agent`, `prompt`, `action`, `change`, `answer`, `gap`). Everything shown is a pure fold over it. `$.state` holds only what the interface needs (a revision number to redraw on, the selected screen, which groups are open).
@@ -186,6 +188,16 @@ A work tree has a baseline tree and the set of loops that may have written since
 
 Possible writers are: loops with a writing command running; a command skipped as read-only that the engine did not confirm as read-only (`isReadOnly` on its result), with a checkpoint at once; a background command, from its return until it is known to have ended. A background command makes every Bash change in that period unknown source, because its writes cannot be told from anyone else's.
 
+Three more kinds of possible writer have no certain author, so they count like a background command:
+
+- an MCP tool, while it runs: nothing reports what it writes;
+- `Monitor`, until its task ends;
+- a process a command leaves behind (`&`, `nohup`) without waiting for it or killing it. Nobody reports its end, so the pane states the doubt for the rest of the session.
+
+A command in one work tree counts as a writer of another only if it names that tree or climbs out with `..`.
+
+When a command skipped as read-only turns out unconfirmed, changes already given to another agent during it become unknown source as well. A file an edit just changed and that changes again before the next checkpoint, as a formatter hook does, is unknown source unless its own agent is the only possible writer.
+
 File-editing tools are exact: their result carries the content before, and the path is known. The path is left out of checkpoints while the edit runs, then the baseline moves for that path alone. A difference between the baseline and the edit's own "before" belongs to the interval, not to the edit.
 
 Hooks sit on `tool.run`, after the permission prompt, so time the user spends deciding is not inside a command's interval.
@@ -200,10 +212,16 @@ Every hook runs the tool exactly once whatever happens in the recorder. An error
 
 ### Limits the pane states
 
-Changes made through Bash to ignored files or outside the project are not seen. The 「其他 N 個檔案」 line says so permanently.
+Changes made through Bash to ignored files or outside the project are not seen. Neither are files inside a nested repository or a submodule. A permanent last line of the list says so.
+
+The pane cannot tell these, and they are accepted:
+
+- The user's own edit while exactly one agent's command runs goes to that agent.
+- A script that writes into another work tree without the command naming it, or a daemon a plain command starts, is not recognised as a writer.
+- A command that writes and names a secret file is recorded without its text, since the text may hold the secret.
 
 ## Verified and open
 
 - The API reports each agent's directory (`AgentInfo.cwd`), its worktree included.
 - Open: whether a mod shipped through the marketplace loads as in development.
-- Open: whether a resumed session keeps its id, which is what its records are found by.
+- `claude -p --resume` keeps the session id, which is what its records are found by. Open: the same for an interactive resume.
