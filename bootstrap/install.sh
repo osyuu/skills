@@ -104,10 +104,18 @@ done
 echo
 echo "[3/6] statusline 與按檔案載入的規則（symlink）、舊版全域規範連結"
 link() {
-    src="$1"; dst="$2"
+    src="$1"; dst="$2"; dir=$(dirname "$2")
+    if [ -L "${dst}" ] && [ "$(readlink "${dst}")" = "${src}" ]; then
+        echo "  ${dst} 已指向來源，跳過"; return
+    fi
+    # 一個連結建不起來只能少這一個：set -e 會讓後面的 settings、MCP、驗證全部不跑。
+    # 要在備份之前檢查，否則原檔已被移走而新連結沒建成；dry run 也走這裡。
+    if { [ -e "${dir}" ] || [ -L "${dir}" ]; } && { [ ! -d "${dir}" ] || [ ! -w "${dir}" ] || [ ! -x "${dir}" ]; }; then
+        echo "  ✗ ${dir} 不是可寫入的資料夾（失效的 symlink、一般檔案或唯讀），${dst} 未連結。修好後重跑。"
+        return
+    fi
     if [ -L "${dst}" ]; then
         cur=$(readlink "${dst}")
-        [ "${cur}" = "${src}" ] && { echo "  ${dst} 已指向來源，跳過"; return; }
         # **指向別處的 symlink 也要備份。** 它可能是這台機器自己的 dotfiles 佈線，
         # 直接 ln -sfn 蓋掉是靜默接管——與下面實體檔那條不對稱就是這個洞。
         bak="${dst}.bak-$(date +%Y%m%d-%H%M%S)"
@@ -123,8 +131,10 @@ link() {
         if [ -n "${DRY}" ]; then echo "  (dry) 會備份到 ${bak}"; else
             echo "  備份到 ${bak}"; mv "${dst}" "${bak}"; fi
     fi
-    run mkdir -p "$(dirname "${dst}")"
-    run ln -sfn "${src}" "${dst}"
+    if ! run mkdir -p "${dir}" || ! run ln -sfn "${src}" "${dst}"; then
+        echo "  ✗ ${dst} 連結失敗，原因見上一行。修好後重跑。"
+        return
+    fi
     # **驗它真的是 symlink。** Git Bash 預設把 ln -s 做成複製（除非
     # MSYS=winsymlinks:nativestrict），那正好回到這支腳本要避免的「兩份會漂」。
     if [ -z "${DRY}" ] && [ ! -L "${dst}" ]; then

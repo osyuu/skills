@@ -112,7 +112,7 @@ Agents tend to place UI elements with fixed coordinates, which are hard to read 
 - **Examples cover Flutter, SwiftUI and CSS**; other stacks are left to the model.
 - **Not in `global-rules.md`**: it would load in every session, including projects without UI. **Not a skill**: the model has to think of loading it, and the habit shows up exactly when it does not.
 - **Delivery**: plugins cannot ship rules, so `bootstrap/install.sh` links it into `~/.claude/rules/`; each machine reruns the script once.
-- **Known limit**: the rule loads after the first read or write of a matching file, so a brand-new file's first write can miss it. `.dart` and `.swift` files without UI load it too.
+- **Known limit**: the rule loads after the first read or write of a matching file, so a brand-new file's first write can miss it. `.dart` and `.swift` files without UI load it too. `.kt` is left out: most Kotlin files hold no UI.
 - **ProtoPick's generated prototypes are out of scope.**
 
 ## What the Layer column shows
