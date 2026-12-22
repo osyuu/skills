@@ -75,6 +75,7 @@ test('each known runner says failed and passed in its own words', () => {
     ['flutter test', '00:03 +5 -2: Some tests failed.', 2, '00:03 +7: All tests passed!'],
     ['fvm flutter test | tail -5', '00:03 +5 -2: Some tests failed.', 2, '00:03 +7: All tests passed!'],
     ['uv run pytest', '=== 3 failed, 4 passed in 0.12s ===', 3, '=== 7 passed in 0.12s ==='],
+    ['python3 -m unittest test_calc', 'Ran 3 tests in 0.001s\n\nFAILED (failures=2, errors=1)', 2, 'Ran 3 tests in 0.001s\n\nOK'],
     ['npx jest', 'Tests:       1 failed, 4 passed, 5 total', 1, 'Tests:       5 passed, 5 total'],
     ['npx vitest run', '      Tests  2 failed | 3 passed (5)', 2, '      Tests  5 passed (5)'],
     ['swift test', 'Executed 5 tests, with 2 failures (0 unexpected) in 0.1 seconds', 2, 'Executed 5 tests, with 0 failures (0 unexpected) in 0.1 seconds'],

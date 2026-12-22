@@ -205,6 +205,7 @@ type Pattern = { failed: RegExp; count?: RegExp; passed: RegExp }
 
 const DART: Pattern = { failed: /Some tests failed\.|Test failed\. See exception logs above/, count: /^.*\+\d+(?: ~\d+)? -(\d+):/gm, passed: /All tests passed!/ }
 const PYTEST: Pattern = { failed: /\b\d+ (?:failed|errors?)\b.* in [\d.]+s/, count: /\b(\d+) failed\b/g, passed: /\b\d+ passed\b.* in [\d.]+s/ }
+const UNITTEST: Pattern = { failed: /^FAILED \((?:failures|errors|unexpected successes)=/m, count: /^FAILED \(.*?failures=(\d+)/gm, passed: /^Ran [1-9]\d* tests? in [\d.]+s\s+OK\b/m }
 const JS: Pattern = {
   failed: /^\s*(?:Tests|Test Suites|Test Files):?\s+.*\b\d+ failed/m,
   count: /^\s*Tests:?\s+.*?\b(\d+) failed/gm,
@@ -226,7 +227,8 @@ const TESTS: readonly { command: RegExp; pattern?: Pattern }[] = [
   { command: /^swift test\b|^xcodebuild\b.*\btest(-without-building)?\b/, pattern: SWIFT },
   { command: /^cargo (\+\S+ )?(test|nextest)\b/, pattern: CARGO },
   { command: /^go test\b/, pattern: GO },
-  { command: /^(python3? -m unittest|node .*--test\b|deno test|make test|mvn .*\btest\b|(\.\/)?gradlew? .*test|rspec|phpunit|mix test|ctest|claude plugin test)/i },
+  { command: /^python3? -m unittest\b/, pattern: UNITTEST },
+  { command: /^(node .*--test\b|deno test|make test|mvn .*\btest\b|(\.\/)?gradlew? .*test|rspec|phpunit|mix test|ctest|claude plugin test)/i },
 ]
 
 const RULES: readonly { command: RegExp; label: Label }[] = [
