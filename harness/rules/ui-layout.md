@@ -1,6 +1,6 @@
 ---
 paths:
-  - "**/*.{dart,swift,css,html,tsx,jsx,vue,svelte}"
+  - "**/*.{dart,swift,css,scss,less,html,tsx,jsx,vue,svelte}"
 ---
 
 # UI layout
