@@ -1,0 +1,5 @@
+{
+  "name": "agent-watch",
+  "description": "A pane that shows, live and grouped by agent, which files each Claude Code agent changes, with diffs, what the agent did before each change, and facts to compare with its own summary. View only: it blocks nothing and tells the model nothing. Open it with /agent-watch.",
+  "types": "./types/index.d.ts"
+}

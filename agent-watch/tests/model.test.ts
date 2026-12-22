@@ -1,0 +1,91 @@
+import { expect, test } from 'claude-code/testing'
+
+import type { ActionEntry, ChangeEntry, Entry, Label, Side } from '../hooks/model'
+import { MAIN, changesOf, fold } from '../hooks/model'
+
+const side = (oid: string | null): Side => (oid === null ? null : { oid, mode: '100644' })
+const change = (at: number, agent: string | null, path: string, before: string | null, after: string | null, more: Partial<ChangeEntry> = {}): ChangeEntry => ({
+  kind: 'change', at, agent, store: 's', path: `/p/${path}`, place: 'project', before: side(before), after: side(after), added: 1, removed: 0, ...more,
+})
+const action = (at: number, agent: string, labels: Label[], more: Partial<ActionEntry> = {}): ActionEntry => ({ kind: 'action', id: `x${at}`, agent, at, end: at + 1, labels, ...more })
+const agent = (at: number, id: string, status: 'running' | 'ended'): Entry => ({ kind: 'agent', at, id, name: id, status })
+const read = (at: number, path?: string) => action(at, 'a', [{ kind: 'read' }], path === undefined ? {} : { read: path })
+const ran = (at: number, outcome: 'failed' | 'passed' | 'unknown', failures?: number) => action(at, 'a', [{ kind: 'test', outcome, ...(failures && { failures }) }])
+
+const viewOf = (entries: Entry[], id = 'a') => fold(entries).agents.find(one => one.id === id)!
+const linesOf = (entries: Entry[]) => viewOf(entries).lines.map(line => line.text)
+
+test('running agents come first, and the latest changed file first within a group', () => {
+  const watch = fold([
+    agent(1, 'done', 'running'), agent(2, 'busy', 'running'), agent(3, 'done', 'ended'),
+    change(4, 'busy', 'old.txt', null, '1'), change(5, 'busy', 'new.txt', null, '2'), change(6, 'busy', 'old.txt', '1', '3'), change(7, 'busy', 'last.txt', null, '4'),
+  ])
+  expect(watch.agents.map(one => [one.id, one.isRunning])).toEqual([['busy', true], ['done', false]])
+  expect(watch.agents[0]!.files.map(file => file.path)).toEqual(['/p/last.txt', '/p/old.txt', '/p/new.txt'])
+})
+
+test('an agent that changed nothing is listed with that fact', () => {
+  const view = viewOf([agent(1, 'a', 'running'), { kind: 'answer', at: 2, agent: 'a', text: 'all done' }])
+  expect([view.files.length, view.facts[0]]).toEqual([0, '沒有檔案改動'])
+})
+
+test('unknown changes made while an agent ran are held against its empty list', () => {
+  const view = viewOf([agent(1, 'a', 'running'), change(2, null, 'x.txt', null, '1', { doubt: 'overlap', running: ['a', 'b'] })])
+  expect(view.unknownNearby).toBe(1)
+  expect(view.facts[1]).toContain('來源不明')
+})
+
+test('a file two agents changed is in both groups, marked; an unknown change marks it apart', () => {
+  const watch = fold([change(1, 'a', 'x.txt', '0', '1'), change(2, 'b', 'x.txt', '1', '2'), change(3, 'a', 'y.txt', '0', '1'), change(4, null, 'y.txt', '1', '2')])
+  const marks = watch.agents.flatMap(one => one.files.map(file => [one.id, file.path, file.isSharedWithAgent, file.isSharedWithUnknown]))
+  expect(marks).toEqual([['a', '/p/y.txt', false, true], ['a', '/p/x.txt', true, false], ['b', '/p/x.txt', true, false]])
+})
+
+test("changes join only where one starts from the other's end", () => {
+  const file = viewOf([change(1, 'a', 'x', '0', '1'), change(2, 'a', 'x', '1', '2'), change(3, 'b', 'x', '2', '3'), change(4, 'a', 'x', '3', '4')]).files[0]!
+  expect(file.segments.map(({ changes, before, after }) => [changes.length, before!.oid, after!.oid])).toEqual([[2, '0', '2'], [1, '3', '4']])
+  expect(changesOf(file)).toHaveLength(3)
+})
+
+test('one withheld change withholds the joined diff', () => {
+  const file = viewOf([change(1, 'a', 'x', '0', '1', { withheld: 'large' }), change(2, 'a', 'x', '1', '2')]).files[0]!
+  expect(file.segments[0]!.withheld).toBe('large')
+})
+
+test('consecutive reads and unclassified commands merge; nothing else does', () => {
+  expect(linesOf([
+    read(1, '/p/auth.dart'), read(3, '/p/login.dart'), read(5, '/p/auth.dart'), read(7),
+    action(9, 'a', [{ kind: 'unknown' }]), action(11, 'a', [{ kind: 'unknown' }]),
+    action(13, 'a', [{ kind: 'edit', path: '/p/auth.dart' }]), change(14, 'a', 'auth.dart', '0', '1', { action: 'x13', added: 12, removed: 3 }),
+    read(15, '/p/auth.dart'), ran(17, 'failed', 2),
+  ])).toEqual(['看了 2 個檔案：auth.dart、login.dart；另外查了 1 次資料', '執行了 2 個無法歸類的指令', '改了 auth.dart（+12 −3）', '看了 1 個檔案：auth.dart', '跑了測試：失敗，2 個沒過'])
+})
+
+test('a failed command and an unclassified one that changed files say so', () => {
+  expect(linesOf([
+    action(1, 'a', [{ kind: 'did', text: '跑了建置' }], { hasFailed: true }),
+    action(3, 'a', [{ kind: 'unknown' }]), change(4, 'a', 'x', '0', '1', { action: 'x3' }),
+    action(5, 'a', [{ kind: 'edit', path: '/p/y' }], { hasFailed: true }),
+  ])).toEqual(['跑了建置（失敗）', '執行了 1 個無法歸類的指令，改了 x（+1 −0）', '改了 y：失敗，沒有改到'])
+})
+
+test('test facts: failed, changed since, never run, and none recognised', () => {
+  const facts = (...entries: Entry[]) => viewOf(entries).facts.slice(1)
+  expect(facts(ran(1, 'passed'), ran(3, 'failed', 2))).toEqual(['最後一次測試失敗，2 個沒過'])
+  expect(facts(ran(1, 'unknown'))).toEqual(['最後一次測試的結果看不出來'])
+  expect(viewOf([ran(1, 'passed'), change(5, 'a', 'x', '0', '1')]).facts).toEqual(['改了 1 個檔案', '最後一次測試通過', '最後一次測試之後又改了 1 個檔案，沒有重跑'])
+  expect(viewOf([change(1, 'a', 'x', '0', '1'), ran(3, 'passed')]).facts).toEqual(['改了 1 個檔案', '最後一次測試通過'])
+  expect(facts(read(1))).toEqual(['這個 agent 沒有跑測試'])
+  expect(facts(action(1, 'a', [{ kind: 'unknown' }]))).toEqual(['沒有看到可辨識的測試執行（有無法歸類的指令）'])
+})
+
+test('a gap written again with its end is one gap', () => {
+  const gap = { kind: 'gap', id: 'g', at: 5, reason: 'x' } as const
+  expect(fold([gap]).gaps).toEqual([gap])
+  expect(fold([gap, { ...gap, to: 9 }]).gaps).toEqual([{ ...gap, to: 9 }])
+})
+
+test('the main agent is always running and keeps its own name', () => {
+  const [main] = fold([{ kind: 'prompt', at: 1, agent: MAIN, text: 'do it' }]).agents
+  expect([main!.name, main!.isRunning]).toEqual(['主 agent', true])
+})
