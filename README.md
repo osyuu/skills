@@ -41,6 +41,15 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 
 退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
 
+## 看 agent 改了什麼（`agent-watch`）
+
+`/agent-watch` 開一個面板，即時按 agent 列出改了哪些檔案；按檔案看 diff 與改之前做了什麼，按 agent 看紀錄到的事實和它的自述並列。只看不擋，也不回報給模型。
+
+- 分不出是誰改的列「來源不明」，不猜。已知看不出來的情況寫在設計文件，最常見的是：只有一個 agent 的指令在跑時，你自己改的檔案會算到它頭上。
+- 紀錄放在 plugin 自己的資料夾，7 天後刪除；機密檔、二進位檔、超過 1 MB 的檔案只記錄有改動。
+- 不在 `install.sh` 的清單裡，要自己裝：`claude plugin install agent-watch@osyuu`。
+- 測試：`claude plugin test agent-watch`，以及對真的 git 跑同一組情境的 `node --test agent-watch/tests/real-git.mjs`。
+
 ## 設計文件（`docs/design/`）
 
 | | |
@@ -48,6 +57,7 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 | `rules-inventory.md` | `global-rules.md` 每一條規則的分類：為什麼存在（World／Patch／Binding）、該放哪一層。Patch 是在糾正模型壞習慣的規則，換模型後可能就不需要了 |
 | `rules-ab-eval.md` | **暫停中，沒有實作。** 量測工具：同一組設好陷阱的題目，用兩版 global rules 各跑幾次，評分後並列比較，用來判斷某條 Patch 規則還有沒有作用。對象是 global rules，不是專案級 harness。**新模型發布時**，或對某條規則拿不定主意時，再拿出來補完 spec 並實作 |
 | `project-harness.md` | `project-harness` skill 的規格 |
+| `agent-watch.md` | `agent-watch` 的規格與設計 |
 | `paper-2609-patterns.md` | 對照論文 arXiv 2609.00006 的 harness 設計模式，逐項決定 osyuu-harness 要不要採用：先篩掉 Claude Code 原生已有的，其餘記下結論與重新考慮的條件。另記兩件待處理的事：`AGENTS.md` 被 `CLAUDE.local.md` 擠掉、bypass 模式下 hook 回 `ask` 的行為 |
 
 ## 用之前
