@@ -8,8 +8,8 @@
 # 全域規範不經這支腳本：它在 osyuu-harness 的 global-rules.md，由 SessionStart hook 注入，
 # 隨 osyuu marketplace 自動更新（第 4 段開的 autoUpdate），重跑本腳本也會更新。這支腳本不寫 ~/.claude/CLAUDE.md，那個檔留給本機自己的規則。
 #
-# clone 放哪都行——REPO 由腳本自己的位置推導。但 statusline.sh 走 symlink 指回這個 clone，
-# 搬了位置要重跑。
+# clone 放哪都行——REPO 由腳本自己的位置推導，裝完搬走也不影響：statusline.sh 的 symlink
+# 指向 osyuu marketplace 的本機副本，同樣隨 autoUpdate 更新。
 set -eu
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -134,7 +134,13 @@ link() {
         echo "  ${dst} -> ${src}"
     fi
 }
-link "${REPO}/bootstrap/statusline.sh" "${DEST}/statusline.sh"
+# 指向 marketplace 副本而不是這個 clone：clone 沒人 pull 就停在舊版，切到 feature 分支還會讀到半成品。
+_sl="${DEST}/plugins/marketplaces/osyuu/bootstrap/statusline.sh"
+if [ -n "${DRY}" ] || [ -f "${_sl}" ]; then
+    link "${_sl}" "${DEST}/statusline.sh"
+else
+    echo "  ✗ 找不到 ${_sl}（osyuu marketplace 沒加成功？），statusline 未動。修好後重跑。"
+fi
 
 # **舊版留下的 CLAUDE.md symlink 要拿掉。** 它指向已不存在的 bootstrap/CLAUDE.md，
 # 懸空時 Claude Code 讀不到也不報錯；不懸空則是跟 hook 注入重複的第二份規範。

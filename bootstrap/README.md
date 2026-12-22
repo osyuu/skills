@@ -17,7 +17,8 @@ symlink 讓全域規範跟著 clone 的分支走：切到 feature 分支改到�
 clone 一搬或刪，規範整份消失且不報錯；Edit/Write 工具不寫穿 symlink；Cowork 直接跳過
 symlink 的 `~/.claude/CLAUDE.md`。改由 plugin 注入後，只有推上去的版本會到各台機器。
 
-`statusline.sh` 仍是 symlink，**這個 clone 搬過位置就重跑一次 install.sh**。
+`statusline.sh` 仍是 symlink，但指向 osyuu marketplace 的本機副本（`~/.claude/plugins/marketplaces/osyuu/`），
+不是這個 clone：它隨 `autoUpdate` 更新，同樣只有推上去的版本會生效。改它時要先試，直接把 JSON 餵給 clone 裡的那支。
 
 ## settings 的合併規則
 
