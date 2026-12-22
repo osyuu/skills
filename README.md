@@ -27,6 +27,12 @@ plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝�
 
 hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
 
+## 按檔案載入的規則（`harness/rules/`）
+
+| | |
+|---|---|
+| `ui-layout.md` | UI 排版先用排版元件，再用錨點等相對關係，最後才用寫死的座標。只在 Claude 讀寫 UI 檔案時載入，由 `install.sh` 連到 `~/.claude/rules/` |
+
 ## Skills（`osyuu-harness`）
 
 | | |

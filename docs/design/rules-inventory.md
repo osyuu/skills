@@ -83,6 +83,7 @@ Section status: settled, `d2c7dee`.
 ### Outside `global-rules.md`
 | File | Class | Status | Layer |
 |---|---|---|---|
+| `harness/rules/ui-layout.md` | Patch/World | added 2026-12-22. See note below | Global, loaded only for UI files |
 | `~/.claude/rules/pstack-models.md` | Binding | machine-local; model names age with each model generation, revisit on every switch | Machine |
 
 ## Trial edits (settled)
@@ -101,6 +102,18 @@ The move was proposed on the premise that Binding rows go stale with plugin rele
 
 No single plugin owns the routing either: it spans pstack and mattpocock-skills and is this marketplace's own choice.
 
+
+## Why UI layout is a path-scoped rule
+
+Agents tend to place UI elements with fixed coordinates, which are hard to read and maintain. Decided with the user on 2026-12-22:
+
+- **An order of preference with Bad / Good pairs, not a list of permitted uses**: the model should generalise, not be fenced in. `absolute` is not bad in itself; a fixed number standing in for a relationship is.
+- **Scope**: positions, and margins or offsets used to push elements into place. Ordinary fixed sizes are left alone. Existing code is not refactored unasked.
+- **Examples cover Flutter, SwiftUI and CSS**; other stacks are left to the model.
+- **Not in `global-rules.md`**: it would load in every session, including projects without UI. **Not a skill**: the model has to think of loading it, and the habit shows up exactly when it does not.
+- **Delivery**: plugins cannot ship rules, so `bootstrap/install.sh` links it into `~/.claude/rules/`; each machine reruns the script once.
+- **Known limit**: the rule loads after the first read or write of a matching file, so a brand-new file's first write can miss it. `.dart` and `.swift` files without UI load it too. `.kt` is left out: most Kotlin files hold no UI.
+- **ProtoPick's generated prototypes are out of scope.**
 
 ## What the Layer column shows
 
