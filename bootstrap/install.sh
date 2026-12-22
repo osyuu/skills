@@ -102,7 +102,7 @@ done
 
 # --- 3. symlink -------------------------------------------------------------
 echo
-echo "[3/6] statusline（symlink）與舊版全域規範連結"
+echo "[3/6] statusline 與按檔案載入的規則（symlink）、舊版全域規範連結"
 link() {
     src="$1"; dst="$2"
     if [ -L "${dst}" ]; then
@@ -140,6 +140,14 @@ if [ -n "${DRY}" ] || [ -f "${_sl}" ]; then
     link "${_sl}" "${DEST}/statusline.sh"
 else
     echo "  ✗ 找不到 ${_sl}（osyuu marketplace 沒加成功？），statusline 未動。修好後重跑。"
+fi
+
+# plugin 附帶不了 rules，所以同樣連到 marketplace 副本。這條只在碰到 UI 檔案時載入。
+_rule="${DEST}/plugins/marketplaces/osyuu/harness/rules/ui-layout.md"
+if [ -n "${DRY}" ] || [ -f "${_rule}" ]; then
+    link "${_rule}" "${DEST}/rules/ui-layout.md"
+else
+    echo "  ✗ 找不到 ${_rule}（osyuu marketplace 沒加成功或還沒更新？），UI 排版規則未連結。修好後重跑。"
 fi
 
 # **舊版留下的 CLAUDE.md symlink 要拿掉。** 它指向已不存在的 bootstrap/CLAUDE.md，
