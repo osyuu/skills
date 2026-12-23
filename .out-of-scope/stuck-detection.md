@@ -1,6 +1,6 @@
 # A hook that asks when an agent repeats the same tool call
 
-A PostToolUse hook would count consecutive identical tool calls and return `ask` past a threshold (OpenCode's doom-loop check). By the Glossary it would be a gate, not a judge; it is rejected on measurement.
+A PostToolUse hook would count consecutive identical tool calls and return `ask` past a threshold (OpenCode's doom-loop check). It is rejected on measurement; an `ask` would also stop an unattended loop.
 
 ## Why this is out of scope
 
