@@ -4,6 +4,7 @@ A **judge** is a hook that uses grep, thresholds or conf to decide "is it done" 
 
 - **Settings and formats as facts** (a sub-agent's model, a commit subject's Conventional Commits shape). Changing one parameter passes it; whether the message is good stays the model's call.
 - **Injected rules** (the global rules at session start). Blocks nothing.
+- **A view** (agent-watch: which files each agent changed). Blocks nothing and tells the model nothing.
 
 Classifying a new hook: if passing it means changing a parameter, it is a gate; if it means rewriting code, it is a judge. A hook that asks a human is neither: it stops an unattended loop (see `git-gate-destructive-actions.md`).
 

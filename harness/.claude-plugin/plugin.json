@@ -1,8 +1,9 @@
 {
   "name": "osyuu-harness",
-  "description": "Hooks that gate only what a machine can decide: commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good. Also ships the user-invoked project-harness skill, which keeps a repo's personal CLAUDE.local.md. Installs mattpocock-skills and ui-ux-pro-max as dependencies. Needs uv.",
+  "description": "Hooks that gate only what a machine can decide: commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good. Also ships the user-invoked project-harness skill, which keeps a repo's personal CLAUDE.local.md. Also ships agent-watch, a view-only pane that shows, live and grouped by task, which files each agent changes and why, with diffs; open it with /osyuu-harness:agent-watch, or /agent-watch while an agent works. Installs mattpocock-skills and ui-ux-pro-max as dependencies. Needs uv.",
   "dependencies": [
     "mattpocock-skills@claude-plugins-official",
     "ui-ux-pro-max"
-  ]
+  ],
+  "types": "./types/index.d.ts"
 }

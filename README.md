@@ -41,6 +41,16 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 
 退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
 
+## 看 agent 改了什麼（`osyuu-harness:agent-watch`）
+
+`/osyuu-harness:agent-watch` 開一個面板，像 IDE 看 git 一樣：每個任務一句意圖，下面是它改的檔案，點檔案看 diff。agent 正在工作時打短名 `/agent-watch`，會立刻打開，不用排隊。只看不擋，也不回報給模型。
+
+- 意圖由 Haiku 看 diff 寫，標「AI」；面板開著才會寫，機密檔的內容不會送出。
+- 分不出是誰改的就列「不確定是誰改的」，不猜。已知看不出來的情況寫在設計文件，最常見的是：只有一個 agent 的指令在跑時，你自己改的檔案會算到它頭上。
+- 紀錄放在 plugin 自己的資料夾，7 天後刪除；機密檔、二進位檔、超過 1 MB 的檔案只記錄有改動。
+- 跟著 `osyuu-harness` 一起裝，沒有另外的開關。
+- 測試：`claude plugin test harness`，以及對真的 git 跑同一組情境的 `node --test harness/tests/agent-watch/real-git.mjs`。
+
 ## 設計文件（`docs/design/`）
 
 | | |
@@ -48,6 +58,7 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 | `rules-inventory.md` | `global-rules.md` 每一條規則的分類：為什麼存在（World／Patch／Binding）、該放哪一層。Patch 是在糾正模型壞習慣的規則，換模型後可能就不需要了 |
 | `rules-ab-eval.md` | **暫停中，沒有實作。** 量測工具：同一組設好陷阱的題目，用兩版 global rules 各跑幾次，評分後並列比較，用來判斷某條 Patch 規則還有沒有作用。對象是 global rules，不是專案級 harness。**新模型發布時**，或對某條規則拿不定主意時，再拿出來補完 spec 並實作 |
 | `project-harness.md` | `project-harness` skill 的規格 |
+| `agent-watch.md` | `agent-watch` 的規格與設計 |
 | `git-gate-autonomy.md` | `git_gate` 為什麼不再攔危險的 git 動作：`ask` 會讓沒人看管的 loop 停住，auto mode 已有對應規則。附紀錄重跑與實測結果 |
 | `shift-left.md` | 把找錯的時機往前移：同類錯誤第二次出現就建議 `/pstack:correct`，把它變成檢查。失敗情境表用過去的 bug 回放後沒有採用，數據在 `shift-left-replay.md` |
 | `paper-2609-patterns.md` | 對照論文 arXiv 2609.00006 的 harness 設計模式，逐項決定 osyuu-harness 要不要採用：先篩掉 Claude Code 原生已有的，其餘記下結論與重新考慮的條件。另記兩件當時順帶發現的事與後續結論：`AGENTS.md` 被 `CLAUDE.local.md` 擠掉、bypass 模式下 hook 回 `ask` 的行為 |

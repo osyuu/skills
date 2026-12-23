@@ -29,7 +29,8 @@ def lines(path: Path):
 def shipped_pointers(root: Path):
     """The plugin ships only harness/, so on other machines a path from the repo root leads nowhere."""
     for path in sorted((root / "harness").rglob("*")):
-        if path.suffix not in (".md", ".py", ".sh", ".json"):
+        # Claude Code writes tsconfig.json for the editor; it is gitignored and never ships.
+        if path.suffix not in (".md", ".py", ".sh", ".json") or path.name == "tsconfig.json":
             continue
         for n, line in lines(path):
             for ref in re.findall(REPO_PATH, line):

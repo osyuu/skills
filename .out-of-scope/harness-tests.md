@@ -1,5 +1,7 @@
 # Test suites for the harness
 
+This covers the gates, the rules and the skills. `harness/tests/agent-watch/` is no exception to it but older than its place: agent-watch was a plugin of its own, with these tests, until it became part of the harness on 2026-12-23.
+
 ## Why this is out of scope
 
 - **Over-specified tests narrowed the model's reasoning.** An earlier round wrote many tight tests; they pinned behaviour so closely that the model worked to satisfy them instead of reasoning about the change, and they were removed.
