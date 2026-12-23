@@ -17,3 +17,16 @@ Terms are defined in `GLOSSARY.md`. **A hook is a gate, never a judge**: before 
 - **Third-party marketplaces update on their own only with `autoUpdate` on**, which `bootstrap/install.sh` sets: up to ten minutes after the first message of an interactive session. Updates track git HEAD, not `metadata.version`.
 - **`claude plugin marketplace add` on an already-registered marketplace rewrites its settings entry and drops `autoUpdate`**; `install.sh` skips registered ones for that reason.
 - **`harness/.claude-plugin/plugin.json` declares no `version`** on purpose: with one declared, the install cache is keyed by it (`cache/osyuu/osyuu-harness/<version>/`), and whether an unbumped version still updates is unverified. Without it, updates track the commit.
+
+## Enforced rules
+
+Mistakes made here more than once, each with what stops it. Before committing, run `uv run --script scripts/check.py`. There is no CI: a push to `main` already reaches every machine, so a check after it is too late. It lints files; it is not a test suite (`.out-of-scope/harness-tests.md`) and never a hook.
+
+| Rule | Enforced by |
+|---|---|
+| Files under `harness/` name no path from the repo root: only `harness/` ships | `check.py` `shipped_pointers` |
+| Paths and links in the guides exist | `check.py` `guide_pointers` |
+| A plugin in this repo is described only in its own `plugin.json` | `check.py` `one_description` |
+| Commit types are listed only in `git_gate.py`; the global rules carry `{{commit_types}}` | `session_context` fills it in |
+| Python in `harness/` and `bootstrap/` reads subprocess output as bytes | `check.py` `subprocess_text` |
+| A failed step in `install.sh` costs only that step | no `set -e` in the script |
