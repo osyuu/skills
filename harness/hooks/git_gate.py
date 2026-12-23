@@ -80,6 +80,7 @@ def segments(command: str) -> list[str]:
     return [s for s in out if s.strip()]
 
 
+# The one list of types: session_context fills it into the global rules.
 TYPES = "feat|fix|refactor|test|docs|chore|ci|perf|build"
 SUBJECT = re.compile(rf"^(?:{TYPES})(?:\([^()\s]+\))?: \S")
 BANG = re.compile(r"^\w+(?:\([^()]*\))?!:")
