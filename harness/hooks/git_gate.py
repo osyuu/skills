@@ -2,12 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""PreToolUse(Bash)：救不回來的 git 動作先問使用者；commit message 格式不對就擋。
-
-問（`ask`，使用者按一下就過）：覆寫或刪除遠端歷史的 push（強制 push、刪遠端 ref、--prune），
-以及丟掉未 commit 改動的 reset --hard、
-clean -f、checkout/restore 整個工作區。寧可誤問，不可漏問：整條指令照字面掃，引號裡的也算。
-一般 push 放行：推錯了能再推 revert 或刪掉 branch。其餘 git 一律放行。
+"""PreToolUse(Bash)：commit message 格式不對就擋；其餘 git 一律放行。
 
 擋（`deny`，改 message 就過）：subject 不符全域規範的 Conventional Commits。
 commit 落在的 repo 設了 `git config --local osyuu.commitPattern` 時，改成 subject 要符合那個
@@ -18,7 +13,6 @@ GIT_DIR、--git-dir）讓落點不確定：subject 符合 Conventional Commits �
 候選是 hook 的 cwd 加上讀得出的每個路徑。不憑猜的 repo 擋：沒設 pattern 會放行的指令，設了也照樣放行。
 寧可漏擋，不可誤擋：只認在指令開頭位置的 `git commit`，只認字面看得到的 message
 （-m、heredoc）；帶 `$` 的、-F 檔案、開編輯器都放行。只查格式，不查英文或「why」。
-同一條指令裡 deny 優先於 ask：先問了強制 push，按下去會連格式不對的 commit 一起跑。
 """
 
 import json
@@ -28,46 +22,10 @@ import shlex
 import subprocess
 import sys
 
-# 子指令前允許全域選項（`git -C dir push`、`git --no-pager push`）。
+# 子指令前允許全域選項（`git -C dir commit`、`git --no-pager commit`）。
 GIT_OPTS = r"(?:\s+(?:-[cC]\s+\S+|-[pP]|--[\w-]+(?:=\S+)?))*\s+([\w-]+)"
-# ask 用：git 前面任何邊界都算，包括引號。
-GIT_ANYWHERE = re.compile(r"(?:^|[\s;&|()`$\"'])git" + GIT_OPTS)
-# deny 用：git 必須是這一段指令的第一個字（前面只容環境變數指派）。
+# git 必須是這一段指令的第一個字（前面只容環境變數指派）。
 GIT_AT_START = re.compile(r"^\s*(?:\w+=\S*\s+)*git" + GIT_OPTS)
-
-
-# 參數開頭：空白之後，可再接一個開引號；收尾引號後面的字（"$b":x）不算。短旗標可合併（-fu、-uf）；-o 吃掉後面的字當值，所以 o 之後的字母不算。
-ARG = r"\s[\"']?"
-SHORT = r"-[a-np-zA-Z46]*{}[a-zA-Z46]*"
-# git 接受不歧義的長旗標縮寫：--del、--m、--pru 都照樣生效。
-FORCE = re.compile(rf"{ARG}(?:{SHORT.format('f')}|--force(?:-with-lease)?(?:=\S+)?|--m(?:i(?:r(?:r(?:or?)?)?)?)?)\b|{ARG}\+\S")
-DELETE = re.compile(rf"{ARG}(?:{SHORT.format('d')}|--de(?:l(?:e(?:te?)?)?)?|--pru(?:ne?)?)\b|{ARG}:\S")
-
-
-def push_kind(args: str) -> str | None:
-    if FORCE.search(args):
-        return "強制 push（會覆寫遠端歷史）"
-    if DELETE.search(args):
-        return "刪除遠端 ref"
-    return None
-
-
-def classify(sub: str, args: str) -> str | None:
-    if sub == "push":
-        return push_kind(args)
-    if sub == "reset" and re.search(r"\s--hard\b", args):
-        return "reset --hard（丟掉未 commit 的改動）"
-    if sub == "clean" and re.search(r"\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)\b", args):
-        return "clean -f（刪掉未追蹤的檔案）"
-    if sub in ("checkout", "restore") and re.search(r"\s(?:--\s+)?\.(?=\s|$)", args):
-        staged_only = (
-            sub == "restore"
-            and re.search(r"\s(?:--staged|-S)\b", args)
-            and not re.search(r"\s(?:--worktree|-W)\b", args)
-        )
-        if not staged_only:
-            return f"{sub} .（丟掉整個工作區的改動）"
-    return None
 
 
 def segments(command: str) -> list[str]:
@@ -264,11 +222,11 @@ def commit_problem(args: str, repos: list[str | None]) -> str | None:
     return f"the gate cannot tell which repo this commit lands in; a subject that fits any of them passes. {options}"
 
 
-def verdict(decision: str, reason: str) -> dict:
+def deny(reason: str) -> dict:
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": decision,
+            "permissionDecision": "deny",
             "permissionDecisionReason": reason,
         }
     }
@@ -281,12 +239,7 @@ def decide(command: str, cwd: str) -> dict | None:
         if m and m.group(1) == "commit":
             problem = commit_problem(" " + seg[m.end():], commit_target(cwd, segs[:i], seg[: m.start(1)]))
             if problem:
-                return verdict("deny", f"osyuu-harness: {problem}")
-    for m in GIT_ANYWHERE.finditer(command):
-        args = re.split(r"[;&|]|(?<!\\)\n", command[m.end():], maxsplit=1)[0]
-        kind = classify(m.group(1), args)
-        if kind:
-            return verdict("ask", f"osyuu-harness：{kind}難以收回，需要你確認。")
+                return deny(f"osyuu-harness: {problem}")
     return None
 
 

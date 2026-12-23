@@ -118,4 +118,4 @@ From code.claude.com docs (memory, worktrees, hooks pages), checked 2026-12-21:
 - Given `osyuu.commitPattern` set to `^[A-Z][A-Z0-9]+-[0-9]+ `, then `TODO-7 add toggle` passes the gate and `add toggle` is refused with a message naming the pattern.
 - Given the user picks the team format in Overrides and approves, then `git config --local osyuu.commitPattern` is set and the override entry names it.
 - Given a command whose target repo the gate cannot resolve, then a subject that the pre-pattern gate allowed is still allowed, and a subject matching a candidate repo's pattern is allowed.
-- Given a non-UTF-8 `osyuu.commitPattern`, then the gate exits 0, refuses the commit naming the problem, and still returns every other verdict in the command (e.g. a force-push `ask`).
+- Given a non-UTF-8 `osyuu.commitPattern`, then the gate exits 0 and refuses the commit naming the problem.

@@ -7,7 +7,7 @@ _Avoid_: using "harness" for the whole repo or for the plugin list.
 
 **Plugin list**: the `PLUGINS` variable in `bootstrap/install.sh`, the one record of which user-scope plugins a machine should have. Project-scope plugins belong to their project and are only reported.
 
-**Gate**: a hook whose outcome a machine can decide and that is passed by asking a human or changing one parameter.
+**Gate**: a hook whose outcome a machine can decide and that is passed by changing one parameter. It never waits for a human.
 _Avoid_: check.
 
 **Judge**: a hook that decides whether work is done or good. Out of scope; see `.out-of-scope/judge-hooks.md`.
