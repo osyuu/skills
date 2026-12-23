@@ -79,6 +79,72 @@ test('test facts: failed, changed since, never run, and none recognised', () => 
   expect(facts(action(1, 'a', [{ kind: 'unknown' }]))).toEqual(['沒有看到可辨識的測試執行（有無法歸類的指令）'])
 })
 
+test('after a run, a command that may have been another one leaves no claim that nothing was rerun', () => {
+  const edit = change(5, 'a', 'x', '0', '1')
+  const facts = (...entries: Entry[]) => viewOf(entries).facts.slice(-2)
+  const unknown = action(7, 'a', [{ kind: 'unknown' }])
+  const hedged = ['最後一次認得出的測試通過，之後有指令或工具看不出是不是測試', '最後一次認得出的測試之後又改了 1 個檔案']
+  expect(facts(ran(1, 'passed'), edit, unknown)).toEqual(hedged)
+  expect(facts(ran(1, 'passed'), edit, action(7, 'a', [{ kind: 'did', text: '跑了建置', mayTest: true }]))).toEqual(hedged)
+  expect(facts(action(1, 'a', [{ kind: 'test', outcome: 'passed' }, { kind: 'unknown' }]), edit)).toEqual(hedged)
+  expect(facts(action(0, 'a', [{ kind: 'unknown' }], { end: 4 }), ran(1, 'passed'), edit)).toEqual(hedged)
+  expect(facts(ran(1, 'failed', 2), unknown).at(-1)).toBe('最後一次認得出的測試失敗，2 個沒過，之後有指令或工具看不出是不是測試')
+  expect(facts(ran(1, 'unknown'), unknown).at(-1)).toBe('最後一次認得出的測試的結果看不出來，之後有指令或工具看不出是不是測試')
+  const plain = ['最後一次測試通過', '最後一次測試之後又改了 1 個檔案，沒有重跑']
+  expect(facts(action(0, 'a', [{ kind: 'unknown' }], { end: 1 }), ran(2, 'passed'), edit)).toEqual(plain)
+  expect(facts(ran(1, 'passed'), edit, read(7), action(9, 'a', [{ kind: 'did', text: '跑了格式化' }]))).toEqual(plain)
+  expect(facts(ran(1, 'passed'), edit, action(7, 'b', [{ kind: 'unknown' }]))).toEqual(plain)
+})
+
+test('a pass told by the summary alone is never worded as plainly passed', () => {
+  const entries = [action(1, 'a', [{ kind: 'test', outcome: 'passed', isExitHidden: true }])]
+  expect(linesOf(entries)).toEqual(['跑了測試：摘要顯示通過，看不到結束碼'])
+  expect(viewOf(entries).facts.at(-1)).toBe('最後一次測試的摘要顯示通過，但看不到結束碼')
+})
+
+test('a clean exit whose result cannot be read is said as that', () => {
+  const entries = [ran(1, 'failed', 2), action(3, 'a', [{ kind: 'test', outcome: 'unknown', isExitClean: true }])]
+  expect(linesOf(entries).at(-1)).toBe('跑了測試：指令正常結束，但看不出測試結果')
+  expect(viewOf(entries).facts.slice(1)).toEqual(['最後一次測試的指令正常結束，但看不出測試結果', '在那之前，最後一次看得出結果的測試失敗，2 個沒過'])
+})
+
+test('behind an unknown last run, the last known result is told where it failed', () => {
+  const facts = (...entries: Entry[]) => viewOf(entries).facts.slice(1)
+  expect(facts(ran(1, 'failed', 2), ran(3, 'unknown'), ran(5, 'unknown'))).toEqual(['最後一次測試的結果看不出來', '在那之前，最後一次看得出結果的測試失敗，2 個沒過'])
+  expect(facts(ran(1, 'failed', 2), ran(3, 'passed'), ran(5, 'unknown'))).toEqual(['最後一次測試的結果看不出來'])
+  expect(facts(ran(1, 'failed', 2), ran(3, 'passed'))).toEqual(['最後一次測試通過'])
+})
+
+test('no change is flatly denied while the record of an agent has a gap', () => {
+  const gap = (at: number, to?: number): Entry => ({ kind: 'gap', id: 'g', at, reason: 'x', ...(to !== undefined && { to }) })
+  const first = (...entries: Entry[]) => viewOf(entries).facts[0]
+  const running = agent(10, 'a', 'running')
+  const ended = agent(20, 'a', 'ended')
+  for (const entries of [[running, gap(12)], [running, gap(12, 14)], [running, ended, gap(15, 30)], [running, ended, gap(5, 11)], [gap(12), running, ended]]) expect(first(...entries)).toBe('沒有記錄到改動，紀錄不完整')
+  for (const entries of [[running, gap(5, 9)], [running, ended, gap(20)], [running, ended, gap(21, 25)], [running, ended]]) expect(first(...entries)).toBe('沒有檔案改動')
+  expect(first(running, gap(12), change(13, 'a', 'x', '0', '1'))).toBe('改了 1 個檔案')
+})
+
+test('tests that may have run unseen are never flatly denied', () => {
+  const facts = (label: Label) => viewOf([action(1, 'a', [label])]).facts.at(-1)
+  expect(facts({ kind: 'did', text: '跑了建置', mayTest: true })).toContain('沒有看到可辨識的測試執行')
+  expect(facts({ kind: 'did', text: '刪了檔案' })).toBe('這個 agent 沒有跑測試')
+})
+
+test('a change after the last test of its command is told from one before it', () => {
+  const rm: Label = { kind: 'did', text: '刪了檔案' }
+  const passed: Label = { kind: 'test', outcome: 'passed' }
+  const facts = (labels: Label[]) => viewOf([action(1, 'a', labels), change(3, 'a', 'x', '0', null, { action: 'x1' })]).facts
+  const add: Label = { kind: 'did', text: '執行了 git add', keepsFiles: true }
+  for (const labels of [[passed, rm], [rm, passed, rm], [passed, add, rm]]) {
+    expect(facts(labels).at(-1)).toContain('可能有些在測試之後')
+    expect(facts(labels).join()).not.toContain('之後又改了')
+  }
+  for (const labels of [[passed, add], [passed, { kind: 'read' } as const, add], [rm, passed, add]]) expect(facts(labels)).toEqual(['改了 1 個檔案', '最後一次測試通過'])
+  expect(facts([rm, passed])).toEqual(['改了 1 個檔案', '最後一次測試通過'])
+  expect(facts([passed, rm, passed])).toEqual(['改了 1 個檔案', '最後一次測試通過'])
+})
+
 test('a gap written again with its end is one gap', () => {
   const gap = { kind: 'gap', id: 'g', at: 5, reason: 'x' } as const
   expect(fold([gap]).gaps).toEqual([gap])

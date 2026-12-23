@@ -2,6 +2,8 @@ import type { On } from 'claude-code'
 
 import type { RunInit, RunResult } from '../hooks/host'
 import { MAX_BYTES, SCRIPTS } from '../hooks/snapshot'
+import type { Left } from './scenarios'
+import { processTable } from './scenarios'
 
 export const ROOT = '/project'
 export const DATA = '/data'
@@ -17,6 +19,8 @@ export const fakeWorld = () => {
   const index = new Map<string, string>()
   let isBroken = false
   let isGit = true
+  let engine = 1
+  const processes = processTable()
   let delay = async (_: readonly string[]) => {}
 
   const hash = (text: string) => {
@@ -70,6 +74,17 @@ export const fakeWorld = () => {
 
   const scripts: Record<keyof typeof SCRIPTS, (args: string[], stdin?: string) => string> = {
     open: () => '',
+    owner: () => `${engine}\n`,
+    processes: () => processes.text(),
+    others: args => processes.others(args, engine),
+    around: () => `/home\n/tmp\nworktree ${ROOT}\n\n`,
+    repositories: (_, stdin) => stdin!.trim().split('\n').map(path => (path.startsWith(ROOT) ? `${ROOT}\0` : '\0')).join(''),
+    filters: () => '',
+    forget: () => '',
+    // Every file here counts as just written: this disk keeps no such times.
+    touched: (_, stdin) => stdin!,
+    note: () => '',
+    same: () => '',
     scan: () => {
       const now = new Map(project().filter(([path]) => !isIgnored(path)))
       const changed = [...index].filter(([path, oid]) => !now.has(path) || hash(now.get(path)!) !== oid).map(([path]) => path)
@@ -106,6 +121,8 @@ export const fakeWorld = () => {
   const git = (args: string[], init: RunInit): string => {
     const at = (path: string) => files.get(path.startsWith('/') ? path : `${ROOT}/${path}`)
     if (args[0] === 'rev-parse') return `${ROOT}\n${ROOT}/.git\n${ROOT}/.git/index\n${ROOT}/.git/info/exclude\n${ROOT}/.git/info/attributes\nsha1\n`
+    if (args[0] === 'ls-files') return ''
+    if (args[0] === 'check-attr') return splitNul(init.stdin).map(path => `${path}\0filter\0unspecified\0`).join('')
     if (args[0] === 'cat-file') return init.stdin!.trim().split('\n').map(oid => (objects.has(oid) ? `${oid} blob ${objects.get(oid)!.length}\n` : `${oid} missing\n`)).join('')
     if (args[0] === 'hash-object') {
       const texts = args.includes('--stdin') ? [init.stdin!] : args.includes('--stdin-paths') ? init.stdin!.trim().split('\n').map(path => at(path)!) : [at(args.at(-1)!)!]
@@ -126,7 +143,7 @@ export const fakeWorld = () => {
   const run = (argv: readonly string[], init: RunInit = {}): RunResult => {
     const result = (stdout: string) => ({ exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
     if (argv[0] === 'tee') {
-      files.set(argv[2]!, (files.get(argv[2]!) ?? '') + init.stdin)
+      files.set(argv.at(-1)!, (argv[1] === '-a' ? (files.get(argv.at(-1)!) ?? '') : '') + init.stdin)
       return result('')
     }
     if (argv[0] === 'mkdir' || argv[0] === 'rm') {
@@ -140,10 +157,14 @@ export const fakeWorld = () => {
 
   return {
     files,
+    processes,
     ages: new Map<string, number>(),
     stored: () => [...objects.values(), ...[...files].filter(([path]) => path.startsWith(`${DATA}/`)).map(([, text]) => text)].join('\n'),
     setBroken: (value: boolean) => void (isBroken = value),
     setDelay: (wait: typeof delay) => void (delay = wait),
+    leave: (at: number, what?: Left) => processes.leave(at, engine, what),
+    /** Another engine process, as after `--resume`. */
+    restartEngine: () => void (engine += 1),
     setGit: (value: boolean) => void (isGit = value),
     run,
     /** Answers the plugin's `$.process` and `$.fs` beneath it. */

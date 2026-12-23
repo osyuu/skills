@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { MAIN } from '../hooks/model'
 import { pages, saidBefore, visible } from '../hooks/view'
-import { pluginRig } from './rig'
+import { LOG, pluginRig } from './rig'
 
 const mountPane = ($: Engine, id: string) =>
   $.ui.mount({
@@ -98,6 +98,40 @@ test('gaps, unknown sources and background commands are stated on the list', asy
   await pane.unmount()
 })
 
+test('an agent with a gap in its time is not listed as one that changed nothing', async ($, on) => {
+  const rig = await story($, on)
+  await $.agent.spawn({ description: '空轉', prompt: 'x', subagentType: 'general-purpose' } as never)
+  await rig.setBroken(true)
+  await (await rig.bash('b', 'sh b.sh')).end()
+  await rig.finish('空轉', '沒改任何東西')
+  const pane = await mountPane($, 'agent-watch')
+  expect((await pane.find({ key: 'agent:空轉' }))?.text).toBe('subagent：空轉（已結束，沒有記錄到改動，紀錄不完整）')
+  expect(await shown(pane)).not.toContain('沒有檔案改動')
+  await pane.unmount()
+})
+
+test('a git that cannot count lines leaves every recorded file on the list', async ($, on) => {
+  const rig = await story($, on)
+  await rig.edit('修登入', 'main.txt', 'first\nchanged\nmore\n')
+  await rig.edit('b', 'other.txt', 'x\n')
+  await rig.setBroken(true)
+  const pane = await mountPane($, 'agent-watch')
+  expect((await pane.find({ key: 'file:修登入:/project/main.txt' }))?.text).toContain('行數讀不出來')
+  expect((await pane.find({ key: 'file:b:/project/other.txt' }))?.text).toContain('+1 −0')
+  await pane.unmount()
+})
+
+test('a git that fails at the start is a gap, not a project without git', async ($, on) => {
+  const rig = await pluginRig($, on, world => world.setBroken(true))
+  const pane = await mountPane($, 'agent-watch')
+  expect(await shown(pane)).toContain('還沒恢復')
+  expect(await shown(pane)).not.toContain('這不是 git 專案')
+  await rig.setBroken(false)
+  await (await rig.bash('b', 'sh b.sh')).end()
+  expect(await shown(pane)).not.toContain('還沒恢復')
+  await pane.unmount()
+})
+
 test('outside git the list says what is not tracked', async ($, on) => {
   await pluginRig($, on, world => world.setGit(false))
   const pane = await mountPane($, 'agent-watch')
@@ -161,10 +195,25 @@ test("an agent opens on its task, the facts beside its own summary, and commands
   await list.unmount()
   const pane = await mountPane($, 'agent-watch-detail')
   const text = await shown(pane)
-  for (const part of ['把登入修好', '最後一次測試失敗，2 個沒過', '最後的總結（自述）', '全部測試通過', '執行了 1 個無法歸類的指令']) expect(text).toContain(part)
+  for (const part of ['把登入修好', '最後一次認得出的測試失敗，2 個沒過', '最後的總結（自述）', '全部測試通過', '執行了 1 個無法歸類的指令']) expect(text).toContain(part)
   expect(text).not.toContain('deploy-thing')
   await pane.press({ key: 'line:call3' })
   expect(await shown(pane)).toContain('deploy-thing --now')
+  await pane.unmount()
+})
+
+test('a command withheld unchecked is not said to name a secret file', async ($, on) => {
+  const withheld = (id: string, isCommandWithheld: true | 'unchecked') => JSON.stringify({ kind: 'action', id, agent: MAIN, at: 1, end: 2, labels: [{ kind: 'did', text: id }], isCommandWithheld })
+  await pluginRig($, on, world => world.files.set(LOG, `${withheld('named', true)}\n${withheld('open', 'unchecked')}\n`))
+  const list = await mountPane($, 'agent-watch')
+  await list.press({ key: `agent:${MAIN}` })
+  await list.unmount()
+  const pane = await mountPane($, 'agent-watch-detail')
+  await pane.press({ key: 'line:open' })
+  expect(await shown(pane)).toContain('指令裡的路徑沒能全部檢查，所以原文沒有保存')
+  expect(await shown(pane)).not.toContain('機密檔')
+  await pane.press({ key: 'line:named' })
+  expect(await shown(pane)).toContain('指令提到機密檔')
   await pane.unmount()
 })
 

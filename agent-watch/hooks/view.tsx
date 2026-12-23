@@ -119,7 +119,7 @@ const folderIn = (folder: string, projectDir: string) =>
 
 const fate = (file: { before: Side; after: Side }) => (file.after === null ? '已刪除' : file.before === null ? '新增' : '')
 
-const sizeText = (withheld: Withheld | undefined, counts: Counts) => (withheld ? '不顯示內容' : `+${counts.added} −${counts.removed}`)
+const sizeText = (withheld: Withheld | undefined, counts: Counts | undefined) => (withheld ? '不顯示內容' : counts ? `+${counts.added} −${counts.removed}` : '行數讀不出來')
 
 const gapText = (gap: GapEntry) =>
   `⚠ ${gap.to === undefined ? `${clock(gap.at)} 起的紀錄不完整，還沒恢復` : `${clock(gap.at)} 到 ${clock(gap.to)} 的紀錄不完整`}（${visible(gap.reason)}）`
@@ -137,7 +137,7 @@ const Notices = ({ Box, Text }: Kit, watch: Watch, status: Status) => (
   </Box>
 )
 
-export type ListProps = { watch: Watch; status: Status; open: readonly string[]; projectDir: string; countsOf: (file: FileView) => Counts }
+export type ListProps = { watch: Watch; status: Status; open: readonly string[]; projectDir: string; /** undefined: git could not count them. */ countsOf: (file: FileView) => Counts | undefined }
 
 const fileRow = (kit: Kit, group: string | null, file: FileView, props: ListProps, acts: Acts) => {
   const { Box, Text, Button } = kit
@@ -183,7 +183,7 @@ const fileRows = (kit: Kit, group: string | null, files: FileView[], props: List
   )
 }
 
-const nothingText = (agent: AgentView) => (agent.unknownNearby > 0 ? '沒有檔案改動（但它在跑時有來源不明的改動）' : '沒有檔案改動')
+const nothingText = (agent: AgentView) => `${agent.noChange}${agent.unknownNearby > 0 ? '（但它在跑時有來源不明的改動）' : ''}`
 
 export const FileList = (kit: Kit, props: ListProps, acts: Acts): RenderElement => {
   const { Box, Text, Button } = kit
@@ -227,7 +227,7 @@ const actionDetail = ({ Box, Text }: Kit, action: ActionEntry) => (
   <Box flexDirection="column">
     {action.description !== undefined && <Text dimColor>{'     '}自述：{visible(action.description)}</Text>}
     {action.read !== undefined && <Text>{'     '}{visible(action.read)}</Text>}
-    {action.isCommandWithheld && <Text color="warning">{'     '}指令提到機密檔，原文可能含內容，沒有保存；要看請到對話紀錄</Text>}
+    {action.isCommandWithheld && <Text color="warning">{'     '}{action.isCommandWithheld === 'unchecked' ? '指令裡的路徑沒能全部檢查，所以原文沒有保存' : '指令提到機密檔，原文可能含內容，沒有保存'}；要看請到對話紀錄</Text>}
     {action.command !== undefined && <Text>{'     $ '}{visible(action.command)}</Text>}
   </Box>
 )

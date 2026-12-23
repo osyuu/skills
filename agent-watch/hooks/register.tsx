@@ -62,10 +62,12 @@ const editContents = (tool: string, ran: ToolCallResult | undefined): EditConten
   const original = textOf(result.originalFile)
   if (tool === 'Write') return { before: original ?? (result.type === 'create' ? null : undefined), after: textOf(result.content) }
 
-  const from = textOf(result.oldString) ?? ''
+  const found = textOf(result.oldString) ?? ''
   const to = textOf(result.newString) ?? ''
-  if (from === '') return { before: original || null, after: to }
+  if (found === '') return { before: original || null, after: to }
   if (original === undefined) return { before: undefined, after: undefined }
+  // As the tool does: deleting text up to the end of a line takes the line break too, and where one match ends a line, only such matches go.
+  const from = to === '' && !found.endsWith('\n') && original.includes(`${found}\n`) ? `${found}\n` : found
   return { before: original, after: result.replaceAll === true ? original.replaceAll(from, () => to) : original.replace(from, () => to) }
 }
 
@@ -73,6 +75,7 @@ const noteOf = (tool: string, input: unknown): Pick<ActionEntry, 'labels' | 'rea
   const { file_path, description } = fieldsOf(input)
   if (tool === 'Read' && typeof file_path === 'string') return { labels: [{ kind: 'read' }], read: file_path }
   if (READ_TOOLS.has(tool)) return { labels: [{ kind: 'read' }] }
+  if (tool.startsWith('mcp__') || tool === 'Monitor') return { labels: [{ kind: 'did', text: `用了工具 ${tool}`, mayTest: true }] }
   if (tool === 'Agent') return { labels: [{ kind: 'did', text: `派出 subagent：${textOf(description) ?? ''}` }] }
   return { labels: [{ kind: 'did', text: `用了工具 ${tool}` }] }
 }
@@ -82,7 +85,6 @@ export const register: Register = on => {
   let log: Log | undefined
   let session = ''
   let projectDir = ''
-  let isGit = true
   let isUnsaved = false
   let failure: string | undefined = '還沒開始'
   let host: Host | undefined
@@ -92,24 +94,28 @@ export const register: Register = on => {
   const tallies = new Map<string, Promise<Counts>>()
 
   const begin = async (world: Host, data: string, id: string, cwd: string) => {
+    const last = recorder
+    const isNewSession = id !== session
     session = id
-    recorder = undefined
-    folded = undefined
     projectDir = cwd
     try {
       const folder = `${data}/sessions/${id}`
       const made = await world.run(['mkdir', '-p', '-m', '700', folder])
       if (made.exitCode !== 0) throw new Error(made.stderr)
-      log = await openLog(world, folder, error => {
+      const opened = await openLog(world, folder, error => {
         isUnsaved = error !== undefined
         redraw()
       })
-      recorder = createRecorder(world, log, folder, cwd)
+      // The last recorder goes on until this moment, or a call that ended meanwhile would be handed on as under way.
+      recorder = createRecorder(world, opened, folder, cwd, isNewSession ? last?.legacy() : undefined)
+      log = opened
+      folded = undefined
       failure = undefined
-      isGit = (await recorder.start(cwd)).isGit
-      if (log.brokenLines > 0) await recorder.lose(`有 ${log.brokenLines} 筆紀錄讀不出來`)
+      await recorder.start(cwd)
+      if (opened.brokenLines > 0) await recorder.lose(`有 ${opened.brokenLines} 筆紀錄讀不出來`)
       void expire(world, `${data}/sessions`, id).catch(() => undefined)
     } catch (error) {
+      if (recorder === last) recorder = undefined
       failure = error instanceof Error ? error.message : String(error)
     }
     redraw()
@@ -185,9 +191,10 @@ export const register: Register = on => {
       if (data) await begin(host, data, id, projectDir)
     }
     const isNotice = e.origin.kind === 'task-notification'
-    const task = isNotice ? /<task-id>([^<]+)<\/task-id>/.exec(e.text)?.[1] : undefined
+    // A Monitor's events come the same way while it runs on; only an end has a status.
+    const task = isNotice && e.text.includes('<status>') ? /<task-id>([^<]+)<\/task-id>/.exec(e.text)?.[1] : undefined
     await attempt(async current => {
-      if (task !== undefined) current.endBackground(task)
+      if (task !== undefined) await current.endBackground(task)
       else if (!isNotice && !e.isMeta) await current.prompt(MAIN, e.text)
     })
     return next(e)
@@ -249,17 +256,35 @@ export const register: Register = on => {
     }
   })
 
-  on('classic.PreToolUse', { tool: /^mcp__/ }, async ($, e, next) => {
-    await attempt(current => current.beginOpaque(e.tool_use_id))
+  // `classic.PreToolUse` does not say whose call it is. A question about a call that is none has no id.
+  on('tool.check', { tool: /^mcp__/ }, async ($, e, next) => {
+    const verdict = await next(e)
+    const id = e.tool_use_id
+    if (id !== undefined && verdict.decision !== 'deny') await attempt(current => current.beginOpaque(id, e.agentId ?? MAIN))
+    return verdict
+  })
+
+  // The one event that names a refused call, whoever refused it.
+  on('classic.PostToolBatch', async ($, e, next) => {
+    await attempt(async current => {
+      for (const { tool_name, tool_use_id } of e.tool_calls) if (tool_name.startsWith('mcp__')) await current.endOpaque(tool_use_id)
+    })
     return next(e)
   })
 
-  const seen = async (e: { tool_name: string; tool_use_id: string; tool_input: unknown; agent_id?: string; duration_ms?: number }, now: number, result: { hasFailed: boolean; response?: unknown }) => {
+  type Seen = { tool_name: string; tool_use_id: string; tool_input: unknown; agent_id?: string; duration_ms?: number; cwd: string }
+  const seen = async (e: Seen, now: number, result: { hasFailed: boolean; response?: unknown; error?: string }) => {
     await attempt(async current => {
       const agent = e.agent_id ?? MAIN
-      if (e.tool_name.startsWith('mcp__')) current.endOpaque(e.tool_use_id)
+      // Its own hook belongs to the module before a reload, whose recorder no longer counts.
+      if (e.tool_name === 'Bash' && current.isInherited(e.tool_use_id)) {
+        const { command, description } = fieldsOf(e.tool_input)
+        const ran = (result.hasFailed ? { isError: true, text: result.error } : { result: result.response }) as ToolCallResult
+        await current.endCommand({ id: e.tool_use_id, agent, at: now - (e.duration_ms ?? 0), cwd: e.cwd, command: textOf(command) ?? '', ...(typeof description === 'string' && { description }) }, commandEnd(ran))
+      }
+      if (e.tool_name.startsWith('mcp__')) await current.endOpaque(e.tool_use_id)
       const task = e.tool_name === 'Monitor' ? textOf(fieldsOf(result.response).taskId) : undefined
-      if (task !== undefined) current.startBackground(task)
+      if (task !== undefined) await current.startBackground(task, now - (e.duration_ms ?? 0), textOf(fieldsOf(e.tool_input).command))
       if (TOOLS_SEEN_RUNNING.has(e.tool_name)) return current.settleEdit(e.tool_use_id)
       await current.note({ id: e.tool_use_id, agent, at: now - (e.duration_ms ?? 0) }, { ...noteOf(e.tool_name, e.tool_input), ...(result.hasFailed && { hasFailed: true as const }) })
     })
@@ -274,17 +299,17 @@ export const register: Register = on => {
 
   on('classic.PostToolUseFailure', async ($, e, next) => {
     const answer = await next(e)
-    await seen(e, await $.clock.now(), { hasFailed: true })
+    await seen(e, await $.clock.now(), { hasFailed: true, error: e.error })
     return answer
   })
 
   on('classic.Stop', async ($, e, next) => {
-    await attempt(current => e.background_tasks && current.setBackground(e.background_tasks.map(task => task.id)))
+    await attempt(current => e.background_tasks && current.setBackground(e.background_tasks))
     return next(e)
   })
 
   on('classic.SubagentStop', async ($, e, next) => {
-    await attempt(current => e.background_tasks && current.setBackground(e.background_tasks.map(task => task.id)))
+    await attempt(current => e.background_tasks && current.setBackground(e.background_tasks))
     return next(e)
   })
 
@@ -310,16 +335,16 @@ export const register: Register = on => {
     return { added: parts.reduce((sum, part) => sum + part.added, 0), removed: parts.reduce((sum, part) => sum + part.removed, 0) }
   }
 
-  const status = () => ({ isGit, isUnsaved, hasPending: recorder?.hasPending() ?? false, hasBackground: recorder?.hasBackground() ?? false, ...(failure !== undefined && { failure }) })
+  const status = () => ({ isGit: recorder?.isGit() ?? true, isUnsaved, hasPending: recorder?.hasPending() ?? false, hasBackground: recorder?.hasBackground() ?? false, ...(failure !== undefined && { failure }) })
 
   on('ui.render', { component: 'Pane', requestId: LIST }, async ($, e) => {
     await read($, revision)
     const watch = watchNow()
-    const counts = new Map<FileView, Counts>()
+    const counts = new Map<FileView, Counts | undefined>()
     if (host) {
       const world = host
       const files = [...watch.agents.flatMap(agent => agent.files), ...watch.unknown]
-      await Promise.all(files.map(async file => counts.set(file, await tallyOf(world, file))))
+      await Promise.all(files.map(async file => counts.set(file, await tallyOf(world, file).catch(() => undefined))))
     }
     const acts = {
       toggle: (key: string) => update($, open, keys => (keys.includes(key) ? keys.filter(one => one !== key) : [...keys, key])),
@@ -328,7 +353,7 @@ export const register: Register = on => {
         await $.ui.open({ id: DETAIL, title: '改動細節', placement: 'full', focus: true, closeOnEscape: true })
       },
     }
-    return FileList($.ui.resolve(e), { watch, status: status(), open: await read($, open), projectDir, countsOf: file => counts.get(file) ?? { added: 0, removed: 0 } }, acts)
+    return FileList($.ui.resolve(e), { watch, status: status(), open: await read($, open), projectDir, countsOf: file => counts.get(file) }, acts)
   })
 
   on('ui.render', { component: 'Pane', requestId: DETAIL }, async ($, e) => {

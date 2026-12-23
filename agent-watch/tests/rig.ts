@@ -23,9 +23,11 @@ export const pluginRig = async ($: Engine, on: On, setUp: (world: ReturnType<typ
   on('command.register', () => ({ value: { command: 'agent-watch' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
-  on('session.id', () => ({ value: SESSION }))
+  let session = SESSION
+  on('session.id', () => ({ value: session }))
   on('session.cwd', () => ({ value: ROOT }))
-  on('agent.list', () => ({ value: [] }))
+  let subagents: string[] = []
+  on('agent.list', () => ({ value: subagents.map(id => ({ id, description: id, type: 'general-purpose', status: 'running' as const })) as never }))
   on('agent.spawn', (_, e) => ({ model: 'm', agentId: e.description }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
@@ -102,8 +104,47 @@ export const pluginRig = async ($: Engine, on: On, setUp: (world: ReturnType<typ
       })
       await tick()
     },
+    editTogether: async (path, [first, text], [second, onTop], endsFirst) => {
+      const file = `${ROOT}/${path}`
+      const body = (content: string, during: () => Promise<void>) => async () => {
+        const original = world.files.get(file) ?? null
+        world.files.set(file, content)
+        await during()
+        return { result: { type: 'update', filePath: file, content, originalFile: original, structuredPatch: [], userModified: false }, ref: 1 }
+      }
+      let release = () => {}
+      const isOver = new Promise<void>(done => (release = done))
+      let other: Promise<unknown> | undefined
+      await rig.raise(first, { tool: 'Write', file_path: file, content: text }, body(text, async () => {
+        await new Promise<void>(wrote => {
+          other = rig.raise(second, { tool: 'Write', file_path: file, content: onTop }, body(onTop, async () => {
+            wrote()
+            if (!endsFirst) await isOver
+          }))
+        })
+        if (endsFirst) await other
+      }))
+      release()
+      await other
+      await tick()
+    },
+    restart: async (how, running = []) => {
+      subagents = running
+      if (how === 'resume') world.restartEngine()
+      if (how !== 'clear') {
+        await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+      } else {
+        session = 'session-2'
+        await $.prompt.submit({ text: 'go on', origin: { kind: 'human' } } as never)
+      }
+      await tick()
+    },
     stop: async tasks => {
       await $.classic.Stop({ stop_hook_active: false, background_tasks: tasks.map(id => ({ id, type: 'shell', status: 'running', description: '' })) })
+      await tick()
+    },
+    notice: async task => {
+      await $.prompt.submit({ text: `<task-notification>\n<task-id>${task}</task-id>\n<status>completed</status>\n</task-notification>`, origin: { kind: 'task-notification' } } as never)
       await tick()
     },
     finish: async (agent, answer) => {
@@ -115,12 +156,14 @@ export const pluginRig = async ($: Engine, on: On, setUp: (world: ReturnType<typ
       return fold(entries())
     },
     stored: async () => world.stored(),
+    leave: async (age = 0, what) => world.leave((await clock.now()) - age * 1_000, what),
+    hideProcesses: async () => world.processes.hide(),
     setBroken: async value => {
       await tick()
       world.setBroken(value)
     },
   }
-  const entries = () => (world.files.get(LOG) ?? '').trim().split('\n').flatMap(line => {
+  const entries = () => (world.files.get(`${DATA}/sessions/${session}/log.jsonl`) ?? '').trim().split('\n').flatMap(line => {
     try {
       return [JSON.parse(line) as Entry]
     } catch {

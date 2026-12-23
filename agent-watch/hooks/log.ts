@@ -11,6 +11,8 @@ export type Log = {
   append: (entry: Entry) => void
   /** Resolves once everything appended so far was tried. */
   settled: () => Promise<void>
+  /** A later log took over this folder: a reload leaves the old module to finish the calls it had begun. */
+  isReplaced: () => Promise<boolean>
 }
 
 /** Entries show at once from memory; what the disk refused is tried again with the next entry. */
@@ -28,12 +30,20 @@ export const openLog = async (host: Host, folder: string, onChange: (error?: unk
     }
   }
 
+  // Two recorders on one store would each miss what the other staged, so only the last to open goes on.
+  const holder = `${folder}/holder`
+  const token = crypto.randomUUID()
+  const taken = await host.run(['tee', holder], { stdin: token })
+  if (taken.exitCode !== 0) throw new Error(taken.stderr)
+  const isReplaced = async () => (await host.read(holder).catch(() => token)) !== token
+
   let waiting = text !== '' && !text.endsWith('\n') ? '\n' : ''
   let writing = Promise.resolve()
   const flush = async () => {
     const batch = waiting
     if (batch === '') return
     waiting = ''
+    if (await isReplaced()) return
     try {
       const { exitCode, stderr } = await host.run(['tee', '-a', file], { stdin: batch })
       if (exitCode !== 0) throw new Error(stderr)
@@ -54,6 +64,7 @@ export const openLog = async (host: Host, folder: string, onChange: (error?: unk
       onChange()
     },
     settled: () => writing,
+    isReplaced,
   }
 }
 

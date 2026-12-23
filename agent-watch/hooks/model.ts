@@ -6,9 +6,11 @@ export type TestOutcome = 'failed' | 'passed' | 'unknown'
 /** What fixed rules read from a tool call. `unknown` is a command no rule recognised. */
 export type Label =
   | { kind: 'read' }
-  | { kind: 'test'; outcome: TestOutcome; failures?: number }
+  /** `isExitHidden`: only its summary says that it passed. `isExitClean`: it ended cleanly, and how its runner reports is not known. */
+  | { kind: 'test'; outcome: TestOutcome; failures?: number; isExitHidden?: true; isExitClean?: true }
   | { kind: 'edit'; path: string }
-  | { kind: 'did'; text: string }
+  /** `mayTest`: tests may have run inside it, and nothing says so. `keepsFiles`: it changes no file itself. */
+  | { kind: 'did'; text: string; mayTest?: true; keepsFiles?: true }
   | { kind: 'unknown' }
 
 export type AgentEntry = {
@@ -32,8 +34,8 @@ export type ActionEntry = {
   /** Files the call named as read. */
   read?: string
   command?: string
-  /** The command may hold a secret file's content, so its text was not kept. */
-  isCommandWithheld?: true
+  /** The command may hold a secret file's content, so its text was not kept. `unchecked`: not all it names could be looked at. */
+  isCommandWithheld?: true | 'unchecked'
   description?: string
   hasFailed?: true
   /** Skipped as read-only, but the engine did not confirm it: it may have written. */
@@ -75,7 +77,19 @@ export type ChangeEntry = {
 /** `to` absent: not recovered yet. Written again with the same `id` once it is. */
 export type GapEntry = { kind: 'gap'; id: string; at: number; to?: number; reason: string }
 
-export type Entry = AgentEntry | PromptEntry | AnswerEntry | ActionEntry | ChangeEntry | GapEntry
+/**
+ * A process that may go on writing after its call returned, or a call (`call:` and its id) while it is under way.
+ * Kept so that a reload or `/clear` does not forget it.
+ */
+export type BackgroundEntry = { kind: 'background'; at: number; id: string; hasEnded?: true; process?: string } & Reach
+/**
+ * Where it may write: the work trees it started in and those its command names. No command: anywhere. `agent`: whose call it is, where that is known.
+ * `groups`: the process groups a command left running; it is over once the system lists none of them.
+ * `since`, `mayDetach`: when a background task began, and that its text says it may leave a process behind.
+ */
+export type Reach = { agent?: string; command?: string; roots?: string[]; groups?: number[]; since?: number; mayDetach?: true }
+
+export type Entry = BackgroundEntry | AgentEntry | PromptEntry | AnswerEntry | ActionEntry | ChangeEntry | GapEntry
 
 /** Changes that each start from the content the one before ended with, so they join into one diff. */
 export type Segment = { changes: ChangeEntry[]; store: string; before: Side; after: Side; withheld?: Withheld }
@@ -101,6 +115,8 @@ export type AgentView = {
   files: FileView[]
   /** Files somebody unknown changed while this agent ran: it may be the one. */
   unknownNearby: number
+  /** What to say where no change is recorded. */
+  noChange: string
   lines: Line[]
   facts: string[]
 }
@@ -167,8 +183,8 @@ const labelText = (label: Label): string => {
     case 'unknown':
       return '執行了 1 個無法歸類的指令'
     case 'test':
-      if (label.outcome === 'passed') return '跑了測試：通過'
-      if (label.outcome === 'unknown') return '跑了測試：結果看不出來'
+      if (label.outcome === 'passed') return label.isExitHidden ? '跑了測試：摘要顯示通過，看不到結束碼' : '跑了測試：通過'
+      if (label.outcome === 'unknown') return label.isExitClean ? '跑了測試：指令正常結束，但看不出測試結果' : '跑了測試：結果看不出來'
       return label.failures ? `跑了測試：失敗，${label.failures} 個沒過` : '跑了測試：失敗'
   }
 }
@@ -221,70 +237,97 @@ const linesOf = (actions: ActionEntry[], changes: ChangeEntry[]): Line[] => {
 
 /** What the record can say about tests, for the user to hold against the agent's summary. */
 const factsOf = (agent: string, actions: ActionEntry[], changes: ChangeEntry[]): string[] => {
-  const testOf = (action: ActionEntry) => action.labels.find(label => label.kind === 'test')
+  const testOf = (action: ActionEntry) => action.labels.findLast(label => label.kind === 'test')
   const last = actions.findLast(action => testOf(action))
   const hasUnclassified = actions.some(action => action.labels.some(label => label.kind === 'unknown'))
-  if (!last) return [hasUnclassified ? '沒有看到可辨識的測試執行（有無法歸類的指令）' : '這個 agent 沒有跑測試']
+  const mayHaveTested = actions.some(action => action.labels.some(label => label.kind === 'did' && label.mayTest))
+  if (!last) {
+    if (hasUnclassified) return ['沒有看到可辨識的測試執行（有無法歸類的指令）']
+    return [mayHaveTested ? '沒有看到可辨識的測試執行（有些指令或外部工具可能跑了測試）' : '這個 agent 沒有跑測試']
+  }
 
   const facts: string[] = []
   const test = testOf(last)!
-  if (test.outcome === 'failed') facts.push(`最後一次測試失敗${test.failures ? `，${test.failures} 個沒過` : ''}`)
-  if (test.outcome === 'unknown') facts.push('最後一次測試的結果看不出來')
-  if (test.outcome === 'passed') facts.push('最後一次測試通過')
+  const after = last.labels.slice(last.labels.lastIndexOf(test) + 1)
+  // Calls overlap: one that began before the run may have ended after it.
+  const at = actions.indexOf(last)
+  const later = actions.filter((action, n) => n > at || (n < at && action.end > last.end))
+  const mayBeRerun = [...after, ...later.flatMap(action => action.labels)].some(label => label.kind === 'unknown' || (label.kind === 'did' && label.mayTest))
+  const name = mayBeRerun ? '最後一次認得出的測試' : '最後一次測試'
+  const doubt = mayBeRerun ? '，之後有指令或工具看不出是不是測試' : ''
+  const countText = (label: typeof test) => (label.failures ? `，${label.failures} 個沒過` : '')
+  if (test.outcome === 'failed') facts.push(`${name}失敗${countText(test)}${doubt}`)
+  if (test.outcome === 'passed') facts.push(`${name}${test.isExitHidden ? '的摘要顯示通過，但看不到結束碼' : '通過'}${doubt}`)
+  if (test.outcome === 'unknown') {
+    facts.push(`${name}的${test.isExitClean ? '指令正常結束，但看不出測試結果' : '結果看不出來'}${doubt}`)
+    const known = actions.map(testOf).findLast(label => label && label.outcome !== 'unknown')
+    if (known?.outcome === 'failed') facts.push(`在那之前，最後一次看得出結果的測試失敗${countText(known)}`)
+  }
 
-  const afterTest = last.labels.slice(last.labels.indexOf(test) + 1).some(label => label.kind !== 'read')
-  const isLater = (change: ChangeEntry) => (change.action === last.id ? afterTest : change.at > last.end)
-  const later = new Set(changes.filter(change => change.agent === agent && isLater(change)).map(change => change.path))
-  if (later.size > 0) facts.push(`最後一次測試之後又改了 ${later.size} 個檔案，沒有重跑`)
+  const isLater = (change: ChangeEntry) => change.action !== last.id && change.at > last.end
+  const changed = new Set(changes.filter(change => change.agent === agent && isLater(change)).map(change => change.path))
+  if (changed.size > 0) facts.push(`${name}之後又改了 ${changed.size} 個檔案${mayBeRerun ? '' : '，沒有重跑'}`)
+  // One command's changes are compared once, at its end, so which of them came after its test is not known.
+  const mayWrite = after.some(label => label.kind !== 'read' && !(label.kind === 'did' && label.keepsFiles))
+  if (mayWrite && changes.some(change => change.agent === agent && change.action === last.id)) {
+    facts.push(`跑${name}的那個指令還有別的步驟，它改的檔案可能有些在測試之後`)
+  }
   if (changes.some(change => change.agent === null && change.running?.includes(agent) && isLater(change))) {
-    facts.push('最後一次測試之後還有來源不明的改動')
+    facts.push(`${name}之後還有來源不明的改動`)
   }
   return facts
 }
 
 export const fold = (entries: readonly Entry[]): Watch => {
-  const agents = new Map<string, { entry: AgentEntry; prompts: PromptEntry[]; answer?: AnswerEntry; actions: ActionEntry[] }>()
+  const agents = new Map<string, { from: number; entry: AgentEntry; prompts: PromptEntry[]; answer?: AnswerEntry; actions: ActionEntry[] }>()
   const gaps = new Map<string, GapEntry>()
   const recorded: ChangeEntry[] = []
   const unconfirmed = new Set<string>()
-  const agentOf = (id: string) => {
-    const found = agents.get(id) ?? { entry: { kind: 'agent', at: 0, id }, prompts: [], actions: [] }
+  const agentOf = (id: string, at: number) => {
+    const found = agents.get(id) ?? { from: at, entry: { kind: 'agent', at, id }, prompts: [], actions: [] }
+    found.from = Math.min(found.from, at)
     agents.set(id, found)
     return found
   }
 
   for (const entry of entries) {
-    if (entry.kind === 'agent') agentOf(entry.id).entry = { ...agentOf(entry.id).entry, ...entry }
-    else if (entry.kind === 'prompt') agentOf(entry.agent).prompts.push(entry)
-    else if (entry.kind === 'answer') agentOf(entry.agent).answer = entry
+    if (entry.kind === 'agent') {
+      const found = agentOf(entry.id, entry.at)
+      found.entry = { ...found.entry, ...entry }
+    } else if (entry.kind === 'prompt') agentOf(entry.agent, entry.at).prompts.push(entry)
+    else if (entry.kind === 'answer') agentOf(entry.agent, entry.at).answer = entry
     else if (entry.kind === 'action') {
-      agentOf(entry.agent).actions.push(entry)
+      agentOf(entry.agent, entry.at).actions.push(entry)
       if (entry.isUnconfirmed) unconfirmed.add(entry.id)
     } else if (entry.kind === 'change') {
       recorded.push(entry)
-      if (entry.agent !== null) agentOf(entry.agent)
-    } else gaps.set(entry.id, { ...gaps.get(entry.id), ...entry })
+      if (entry.agent !== null) agentOf(entry.agent, entry.at)
+    } else if (entry.kind === 'gap') gaps.set(entry.id, { ...gaps.get(entry.id), ...entry })
   }
 
   const changes = recorded.map(change =>
     change.readers?.some(id => unconfirmed.has(id)) ? { ...change, agent: null, doubt: 'unconfirmed' as const } : change,
   )
-  const views = [...agents.values()].map(({ entry, prompts, answer, actions }): AgentView => {
+  const views = [...agents.values()].map(({ from, entry, prompts, answer, actions }): AgentView => {
     const ordered = actions.toSorted((a, b) => a.at - b.at)
     const files = filesOf(entry.id, changes)
     const unknownNearby = new Set(changes.filter(change => change.agent === null && change.running?.includes(entry.id)).map(change => change.path)).size
+    const isRunning = entry.id === MAIN || entry.status !== 'ended'
+    const hasGap = [...gaps.values()].some(gap => (gap.to ?? Infinity) > from && (isRunning || gap.at < entry.at))
+    const noChange = hasGap ? '沒有記錄到改動，紀錄不完整' : '沒有檔案改動'
     return {
       id: entry.id,
       name: entry.id === MAIN ? '主 agent' : `subagent：${entry.name ?? `沒有名字（${entry.id}）`}`,
-      isRunning: entry.id === MAIN || entry.status !== 'ended',
+      isRunning,
       isWorktree: entry.isWorktree ?? false,
       prompts,
       ...(answer && { answer }),
       files,
       unknownNearby,
+      noChange,
       lines: linesOf(ordered, changes),
       facts: [
-        files.length > 0 ? `改了 ${files.length} 個檔案` : '沒有檔案改動',
+        files.length > 0 ? `改了 ${files.length} 個檔案` : noChange,
         ...(unknownNearby > 0 ? [`它在跑的時候有 ${unknownNearby} 個檔案被改，來源不明，可能是它也可能不是`] : []),
         ...factsOf(entry.id, ordered, changes),
       ],

@@ -6,7 +6,11 @@ export const MAX_BYTES = 1_048_576
 const PROCESS_TIMEOUT_MS = 120_000
 /** The one git call an agent's tool waits for with no other limit. */
 const LOCATE_TIMEOUT_MS = 5_000
+/** An agent's tool waits for these too, and does without the answer. */
+const LOOK_TIMEOUT_MS = 1_000
 const PATHS_PER_CALL = 500
+/** What the globs of one command may match before the look at its paths gives up. */
+const MAX_MATCHES = 5_000
 /** Each pass stages what one 4 MiB list of paths names. */
 const MAX_PASSES = 20
 
@@ -21,15 +25,31 @@ export type Store = {
   env: Record<string, string>
   /** Why a path's present content was not kept; it outlives a snapshot that failed halfway. */
   held: Map<string, Withheld>
+  /** Paths whose content is secret, by a filter, by a link of such a name, or by their own name as far as git knows them. */
+  secrets: Set<string>
+  /** Named after the moment the last good snapshot began; absent before the first. */
+  lastScan?: 'scan-a' | 'scan-b'
+  /** An ignore file was edited since that snapshot, so files that were there all along may look new. */
+  hasNewIgnore: boolean
+  /** The tree whose folders `note` last wrote down. */
+  notedTree?: string
+  /** A snapshot failed after it began to stage: the private index holds changes nobody was told of, and a scan finds nothing. */
+  isIndexAhead: boolean
 }
 
 export type FoundChange = Pick<ChangeEntry, 'path' | 'before' | 'after' | 'added' | 'removed' | 'withheld'>
+/** `isUnsure`: an ignore rule went, and nothing tells whether the file was there all along. */
+type SeenChange = FoundChange & { isUnsure?: true }
 
 const UNSET = 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX'
 
 /** The named steps below are what a test's stand-in for git has to answer. */
 export const SCRIPTS = {
-  /** `* -filter`: a clean filter (LFS) would write contents into this store, secret and large ones included. */
+  /**
+   * `* -filter`: a clean filter (LFS) would write contents into this store, secret and large ones included.
+   * The copied index loses the flags that tell git to overlook a file's changes.
+   * Answers the tracked paths under a filter; LFS is left out, or the first snapshot would read every large file.
+   */
   open: `${UNSET}
 set -e
 umask 077
@@ -47,12 +67,111 @@ printf '%s\\n' "$common/objects" > "$store/objects/info/alternates"
 for key in core.autocrlf core.eol core.excludesFile core.fileMode core.ignoreCase core.precomposeUnicode core.symlinks; do
   if value=$(git -C "$root" config --get "$key"); then git --git-dir="$store" config "$key" "$value"; fi
 done
-[ -f "$store/index" ] || [ ! -f "$index" ] || cp "$index" "$store/index"`,
+[ -f "$store/index" ] || [ ! -f "$index" ] || cp "$index" "$store/index"
+export GIT_DIR="$store" GIT_WORK_TREE="$root" GIT_INDEX_FILE="$store/index"
+if git ls-files -v | LC_ALL=C grep -q '^[a-zS]'; then
+  git ls-files -z | git update-index -z --no-skip-worktree --stdin
+  git ls-files -z | git update-index -z --no-assume-unchanged --stdin
+fi
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+git ls-files -z -- ':(exclude,attr:!filter)' ':(exclude,attr:-filter)' ':(exclude,attr:filter=lfs)' | git check-attr -z --stdin filter`,
 
-  /** Changed, deleted and new paths, NUL-separated; a nested repository ends in `/`. */
+  /** The engine: a task it started ends with it. */
+  owner: `echo "$PPID"`,
+
+  /** This shell and the engine, then every process: id, group, user, state, start. */
+  processes: `echo "$$ $PPID"
+LC_ALL=C TZ=UTC0 ps -axo pid=,pgid=,uid=,stat=,lstart=`,
+
+  /**
+   * What each of these processes runs: id, program, arguments; the id alone where no command of the engine (none given: this one) left it.
+   * One at a terminal is of a shell the user closed, and what another engine's command started names that engine in its environment, of
+   * which nothing else is read. macOS shows none for its own programs, such as `sh`.
+   */
+  others: `engine=\${1:-$PPID}
+shift
+for pid in "$@"; do
+  case $(ps -o tty= -p "$pid") in *[a-z]*) echo "$pid"; continue ;; esac
+  if [ -r "/proc/$pid/environ" ]; then tr '\\0' '\\n' < "/proc/$pid/environ"; else ps eww -o command= -p "$pid" | tr ' ' '\\n'; fi 2>/dev/null |
+    sed -n 's/^CLAUDE_PID=\\([0-9][0-9]*\\)$/\\1/p' | grep -qvx "$engine" && { echo "$pid"; continue; }
+  printf '%s\\t%s\\t%s\\n' "$pid" "$(ps -o comm= -p "$pid")" "$(ps -ww -o args= -p "$pid" | tr '\\n\\t' '  ')"
+done`,
+
+  /** The home folder and the one for temporary files, then git's list of the project's work trees. */
+  around: `printf '%s\\n%s\\n' "$HOME" "\${TMPDIR:-/tmp}"
+git worktree list --porcelain 2>/dev/null || :`,
+
+  /**
+   * For each path on stdin the nearest folder at or above it that holds a repository, '' where none does.
+   * Many paths may lie in one folder that does not exist, so the last such one is remembered with its answer: sorted paths make the most of it.
+   * A path with a glob is every folder it or the path above it matches: with IFS empty, an unquoted variable is matched to files and nothing else.
+   */
+  repositories: `IFS=
+left=${MAX_MATCHES}
+missing=/
+nearest() {
+  case $1 in "$missing"/*) printf '%s\\0' "$folder"; return ;; esac
+  folder=\${1%/}
+  until [ -z "$folder" ] || [ -e "$folder/.git" ]; do
+    [ -e "$folder" ] || missing=$folder
+    folder=\${folder%/*}
+  done
+  printf '%s\\0' "$folder"
+}
+while read -r path; do
+  nearest "$path"
+  case $path in *[*?[]*) ;; *) continue ;; esac
+  for match in $path/ \${path%/*}/; do
+    [ $((left -= 1)) -gt 0 ] || exit 1
+    nearest "$match"
+  done
+done`,
+
+  /** The filters a repository's attribute files name, one a line, and `done` where all of them were read: a pipe hides what failed in it. */
+  filters: `set -e
+own=$(git rev-parse --git-path info/attributes)
+{ git ls-files -co -z -- .gitattributes '*/.gitattributes' && printf '%s\\0//done\\0' "$own"; } | xargs -0 sh -c '
+lines=$(grep -hsv "^#" "$@")
+[ $? -le 2 ] || exit 1
+printf "%s\\n" "$lines" | grep -o "filter=[^[:space:]]*"
+[ $? -le 1 ] || exit 1
+for last; do :; done
+[ "$last" != //done ] || echo done' sh`,
+
+  /** Takes paths out of the private index: the next snapshot reads them from the work tree. */
+  forget: `git update-index --force-remove -z --stdin`,
+
+  /**
+   * Changed, deleted and new paths, NUL-separated; a nested repository ends in `/`.
+   * Beside them, at no cost in time, it notes which folder stood at each path that is ignored whole, as `note` does.
+   */
   scan: `set -e
+if [ -n "$1" ]; then
+  touch "$GIT_DIR/$1"
+  { git ls-files -o -i --exclude-standard --directory -z | tr '\\0' '\\n' | sed -n 's|^\\(.*/\\)$|./\\1|p' | tr '\\n' '\\0' |
+    xargs -0 sh -c 'mark=$1; shift; [ $# -eq 0 ] || find "$@" -prune -type d ! -cnewer "$mark" -exec ls -di {} +' sh "$GIT_DIR/$1" |
+    sed 's/^ *//' | sort > "$GIT_DIR/ignored-$1"; } >/dev/null 2>&1 &
+fi
 git diff-files --name-only --ignore-submodules=dirty -z
-git ls-files -o --exclude-standard -z`,
+git ls-files -o --exclude-standard -z
+wait`,
+
+  /** Which paths on stdin were written, moved or created since the given scan began. */
+  touched: `mark="$GIT_DIR/$1"
+xargs -0 sh -c 'mark=$1; shift; find "$@" -prune -cnewer "$mark" -exec printf "%s\\0" {} +' sh "$mark"`,
+
+  /**
+   * Which folder stood at each path of a tree: moved ones keep their inode. One touched since the given scan began is left out,
+   * as another may have taken its place after the scan. A name with a line break never matches, and so counts as moved.
+   */
+  note: `git ls-tree -r -d -z --name-only "$2" | tr '\\0' '\\n' | sed 's|^|./|' | tr '\\n' '\\0' |
+  xargs -0 sh -c 'mark=$1; shift; find "$@" -prune -type d ! -cnewer "$mark" -exec ls -di {} +' sh "$GIT_DIR/$1" 2>/dev/null |
+  sed 's/^ *//' | sort > "$GIT_DIR/folders"`,
+
+  /** Which folders on stdin are the ones noted by then, each after its inode; one that was ignored whole ends in `/`. */
+  same: `touch "$GIT_DIR/folders" "$GIT_DIR/ignored-$1"
+sort -u "$GIT_DIR/folders" "$GIT_DIR/ignored-$1" > "$GIT_DIR/noted"
+xargs -0 ls -di 2>/dev/null | sed 's/^ *//' | sort | comm -12 - "$GIT_DIR/noted"`,
 
   /** For paths on stdin: f regular file, h symbolic link, x executable, e empty, l over the size limit, unmarked (./) text. */
   sort: `xargs -0 sh -c '
@@ -80,7 +199,13 @@ printf '%s\\0' "$tree"
 git update-index -z --index-info
 git write-tree --missing-ok`,
 
+  /** A path inside a nested repository answers as git does for one inside a submodule. */
   entry: `set -e
+folder=$1
+while [ "$folder" != "\${folder%/*}" ]; do
+  folder=\${folder%/*}
+  if [ -e "$folder/.git" ]; then printf 'ignored=128\\0'; exit 0; fi
+done
 git ls-files -s -z -- "$1"
 code=0
 printf '%s\\0' "$1" | GIT_LITERAL_PATHSPECS=0 git check-ignore -z --stdin >/dev/null || code=$?
@@ -117,23 +242,131 @@ const storeName = async (root: string) => {
 
 export type Location = { root: string; common: string; index: string; exclude: string; attributes: string; format: string }
 
+const NO_WORK_TREE = /not a git repository|must be run in a work tree/
+
 /** The work tree that holds `cwd`; null where there is none. */
 export const locate = async (host: Host, cwd: string): Promise<Location | null> => {
   const paths = ['--show-toplevel', '--git-common-dir', '--git-path', 'index', '--git-path', 'info/exclude', '--git-path', 'info/attributes']
   const found = await host.run(['git', 'rev-parse', '--path-format=absolute', ...paths, '--show-object-format'], { cwd, env: { LC_ALL: 'C' }, timeoutMs: LOCATE_TIMEOUT_MS })
   if (found.exitCode !== 0) {
-    if (/not a git repository|must be run in a work tree/.test(found.stderr)) return null
+    if (NO_WORK_TREE.test(found.stderr)) return null
     throw new Error(`git rev-parse: ${found.stderr.trim().slice(0, 300)}`)
   }
   const [root = '', common = '', index = '', exclude = '', attributes = '', format = ''] = found.stdout.split('\n')
   return { root, common, index, exclude, attributes, format }
 }
 
+const TIDYING_FILTER = /notebook|ipynb|^nb|strip|format|indent/i
+/** Only a filter known to tidy text, or LFS, is no encryption. */
+const mayEncrypt = (filter: string) => !['unspecified', 'unset', 'lfs'].includes(filter) && !TIDYING_FILTER.test(filter)
+
+/** Whether the repository around `folder`, which may be one no store was opened for, keeps any of these paths of its encrypted. */
+export const isEncrypted = async (host: Host, folder: string, paths: string[]) => {
+  const found = await host.run(['git', 'check-attr', '-z', '--stdin', 'filter'], { cwd: folder, env: { LC_ALL: 'C' }, stdin: paths.map(path => `${path}\0`).join(''), timeoutMs: LOCATE_TIMEOUT_MS })
+  return found.exitCode === 0 ? splitNul(found.stdout).some((value, n) => n % 3 === 2 && mayEncrypt(value)) : !NO_WORK_TREE.test(found.stderr)
+}
+
+/** Which engine process this is. */
+export const ownerOf = async (host: Host) => (await script(host, 'owner', [], {})).stdout.trim()
+
+/** Processes whose group leader is gone, by group. `start`: that of the oldest, in seconds. */
+export type Orphans = Map<number, { start: number; pids: number[] }>
+
+/** A command's shell leads a group, so what it left behind is in one of these. The engine's own group never is. */
+export const orphanGroups = async (host: Host): Promise<Orphans> => {
+  const { stdout } = await script(host, 'processes', [], { timeoutMs: LOOK_TIMEOUT_MS })
+  const [head = '', ...rows] = stdout.trim().split('\n')
+  const listed = rows.map(row => {
+    const [pid, group, user, state = '', ...start] = row.trim().split(/\s+/)
+    return { pid: Number(pid), group: Number(group), user, isAlive: !state.startsWith('Z'), start: Date.parse(`${start.join(' ')} UTC`) / 1000 }
+  })
+  const [shell, engine] = head.split(' ').map(pid => listed.find(one => one.pid === Number(pid)))
+  if (!shell || !engine || Number.isNaN(engine.start)) throw new Error('ps: not understood')
+
+  const alive = listed.filter(one => one.isAlive)
+  const pids = new Set(alive.map(one => one.pid))
+  const groups: Orphans = new Map()
+  for (const { pid, group, user, start } of alive) {
+    // The shell may have become `ps` itself, which runs as root on macOS.
+    if (user !== engine.user || pids.has(group) || group === shell.group || group === engine.group) continue
+    const { start: oldest, pids: found } = groups.get(group) ?? { start, pids: [] }
+    groups.set(group, { start: Math.min(start, oldest), pids: [...found, pid] })
+  }
+  return groups
+}
+
+/**
+ * Build and helper servers that write only when a client asks, each as the program, or the assembly or class that `dotnet` or `java` runs,
+ * and the arguments that tell the server from its client.
+ */
+const HELPERS = new RegExp(`^(${[
+  'VBCSCompiler',
+  'MSBuild .*[/-]nodemode:.*',
+  'org\\.gradle\\.launcher\\.daemon\\.bootstrap\\.GradleDaemon',
+  'org\\.jetbrains\\.kotlin\\.daemon\\.KotlinCompileDaemon',
+  'adb .*\\bfork-server',
+  'sccache$',
+  'watchman',
+  'git[ -](credential-cache|fsmonitor)--daemon',
+].join('|')})( |$)`)
+
+/** Paths may hold spaces, which `ps` does not mark: it is the program's own name in front that tells where its path ends. */
+const isHelper = (program: string, line: string) => {
+  const path = `${line} `.startsWith(`${program} `) ? program : line.split(' ', 1)[0]!
+  const [name, args] = [path.split('/').at(-1)!, line.slice(path.length)]
+  const [, assembly, rest] = (name === 'dotnet' && /^(.*?)\.dll(?= |$)(.*)$/.exec(args)) || []
+  if (assembly !== undefined) return HELPERS.test(`${assembly.split(/[/ ]/).at(-1)}${rest}`)
+  return HELPERS.test(name === 'java' ? args.replace(/^(?: -(?:cp|classpath|-class-path|-add-\w+) \S+| -\S+)* /, '') : `${name}${args}`)
+}
+
+/** Which of these processes no command of `engine` left, and which only serve a client. */
+export const processesApart = async (host: Host, engine: string | undefined, pids: number[]) => {
+  const { stdout } = await script(host, 'others', [engine ?? '', ...pids.map(String)], { timeoutMs: LOOK_TIMEOUT_MS })
+  const rows = stdout.split('\n').slice(0, -1).map(row => row.split('\t'))
+  const pidsOf = (found: string[][]) => new Set(found.map(([pid]) => Number(pid)))
+  return { others: pidsOf(rows.filter(row => row.length === 1)), helpers: pidsOf(rows.filter(([, program, line]) => line !== undefined && isHelper(program!, line))) }
+}
+
+/** The folder of the repository around each path, '' for none. */
+export const repositoriesOf = async (host: Host, paths: string[]) => {
+  const found = splitNul((await script(host, 'repositories', [], { stdin: paths.map(path => `${path}\n`).join(''), timeoutMs: LOOK_TIMEOUT_MS })).stdout)
+  if (found.length < paths.length) throw new Error('repositories: incomplete')
+  return found
+}
+
+/** Whether a repository no store was opened for keeps any file encrypted. */
+export const mayHoldEncrypted = async (host: Host, root: string) => {
+  const lines = (await script(host, 'filters', [], { cwd: root, timeoutMs: LOOK_TIMEOUT_MS })).stdout.trim().split('\n')
+  if (lines.pop() !== 'done') throw new Error('filters: incomplete')
+  return lines.some(line => mayEncrypt(line.slice('filter='.length)))
+}
+
+/** Folders the shell knows by name, and every work tree git knows of a project and still finds. */
+export type Around = { home: string; temporary: string; roots: string[] }
+
+export const lookAround = async (host: Host, root: string): Promise<Around> => {
+  const [home = '', temporary = '', ...rest] = (await script(host, 'around', [], { cwd: root, env: { LC_ALL: 'C' }, timeoutMs: LOOK_TIMEOUT_MS })).stdout.split('\n')
+  const listed = rest.join('\n').trim().split('\n\n').filter(entry => entry !== '' && !/^(prunable|bare)\b/m.test(entry))
+  return { home, temporary, roots: listed.map(entry => entry.split('\n')[0]!.slice('worktree '.length)) }
+}
+
 export const openStore = async (host: Host, folder: string, at: Location | null): Promise<Store> => {
   const root = at?.root ?? '/'
   const dir = `${folder}/stores/${await storeName(root)}`
-  await script(host, 'open', [dir, root, at?.common ?? '', at?.index ?? '', at?.exclude ?? '', at?.attributes ?? '', at?.format ?? 'sha1'], { cwd: root })
-  return { dir, root, common: at?.common ?? null, zeroOid: '0'.repeat(at?.format === 'sha256' ? 64 : 40), env: envOf(dir, root), held: new Map() }
+  const opened = await script(host, 'open', [dir, root, at?.common ?? '', at?.index ?? '', at?.exclude ?? '', at?.attributes ?? '', at?.format ?? 'sha1'], { cwd: root })
+  const store: Store = { dir, root, common: at?.common ?? null, zeroOid: '0'.repeat(at?.format === 'sha256' ? 64 : 40), env: envOf(dir, root), held: new Map(), secrets: new Set(), hasNewIgnore: false, isIndexAhead: false }
+
+  // The project stores these as their filter wrote them, which is not what the work tree holds.
+  const filtered: string[] = []
+  const rows = splitNul(opened.stdout)
+  for (let i = 0; i + 2 < rows.length; i += 3) {
+    filtered.push(rows[i]!)
+    // The first snapshot stores what the work tree holds of these.
+    if (mayEncrypt(rows[i + 2]!)) store.secrets.add(rows[i]!)
+  }
+  if (at) for (const path of splitNul((await run(host, ['git', 'ls-files', '-z'], inStore(store))).stdout)) if (isSecret(path)) store.secrets.add(path)
+  if (filtered.length > 0) await script(host, 'forget', [], inStore(store, filtered.map(path => `${path}\0`).join('')))
+  return store
 }
 
 const emptyBlob = (like: string) =>
@@ -201,11 +434,13 @@ const hold = async (host: Host, store: Store, held: string[], gone: string[], is
 }
 
 /** Brings the private index to the work tree and answers its tree with what differs from `base`. */
-export const snapshot = async (host: Host, store: Store, base: string | undefined, isBusy: (path: string) => boolean): Promise<{ tree: string; changes: FoundChange[] }> => {
+export const snapshot = async (host: Host, store: Store, base: string | undefined, isBusy: (path: string) => boolean): Promise<{ tree: string; changes: SeenChange[] }> => {
+  const isHidden = (path: string) => isSecret(path) || store.secrets.has(path)
+  const mark = store.lastScan === 'scan-a' ? 'scan-b' : 'scan-a'
   let staged = ''
   for (let pass = 0; ; pass += 1) {
     if (pass === MAX_PASSES) throw new Error('scan: too many changed files')
-    const scan = await script(host, 'scan', [], inStore(store))
+    const scan = await script(host, 'scan', [pass === 0 ? mark : ''], inStore(store))
     const paths = [...new Set(splitNul(scan.stdout))].filter(path => !path.endsWith('/') && !isBusy(path))
     const marks = new Set<string>()
     if (paths.length > 0) {
@@ -215,7 +450,7 @@ export const snapshot = async (host: Host, store: Store, base: string | undefine
     }
     const reasonFor = (path: string): Withheld | undefined => {
       const isMarked = (mark: string) => marks.has(`${mark}./${path}`)
-      if (isSecret(path)) return 'secret'
+      if (isHidden(path)) return 'secret'
       if (!isMarked('f') || isMarked('e') || isMarked('')) return undefined
       return isMarked('l') ? 'large' : 'binary'
     }
@@ -224,14 +459,17 @@ export const snapshot = async (host: Host, store: Store, base: string | undefine
     const plain: string[] = []
     for (const path of paths) {
       const reason = reasonFor(path)
+      if (reason === 'secret') store.secrets.add(path)
       if (reason) store.held.set(path, reason)
       else store.held.delete(path)
       if (reason && marks.has(`f./${path}`)) held.push(path)
       else if (reason === 'secret' && !marks.has(`h./${path}`)) gone.push(path)
       else plain.push(`${path}\0`)
     }
+    const isStaging = paths.length > 0 || base === undefined || staged !== '' || store.isIndexAhead
+    store.isIndexAhead = isStaging
     if (held.length + gone.length > 0) await hold(host, store, held, gone, path => marks.has(`x./${path}`))
-    if (paths.length > 0 || base === undefined || staged !== '') {
+    if (isStaging) {
       const result = await script(host, 'stage', [base ?? ''], inStore(store, plain.join('')))
       if (result.isStdoutTruncated) throw new Error('git diff-tree: over 4 MiB')
       staged = result.stdout
@@ -240,16 +478,55 @@ export const snapshot = async (host: Host, store: Store, base: string | undefine
   }
 
   const [tree = base!, ...raw] = splitNul(staged)
-  const changes: FoundChange[] = []
+  const found: FoundChange[] = []
   for (let i = 0; i + 1 < raw.length; i += 2) {
     const [oldMode = '', newMode = '', oldOid = '', newOid = ''] = raw[i]!.slice(1).split(' ')
     const path = raw[i + 1]!
     const side = (mode: string, oid: string): Side => (mode === '000000' ? null : { mode, oid })
-    const withheld = isSecret(path) ? 'secret' : store.held.get(path)
-    changes.push({ path, before: side(oldMode, oldOid), after: side(newMode, newOid), added: 0, removed: 0, ...(withheld && { withheld }) })
+    const withheld = isHidden(path) ? 'secret' : store.held.get(path)
+    found.push({ path, before: side(oldMode, oldOid), after: side(newMode, newOid), added: 0, removed: 0, ...(withheld && { withheld }) })
   }
+  const { old, unsure } = await uncovered(host, store, found)
+  const changes = found.filter(change => !old.has(change.path)).map((change): SeenChange => (unsure.has(change.path) ? { ...change, isUnsure: true } : change))
   await addCounts(host, store, base, tree, changes)
+  store.isIndexAhead = false
+  store.lastScan = mark
+  store.hasNewIgnore = false
+  if (tree !== store.notedTree) {
+    // Older notes only make more folders count as moved, so a failure here loses nothing.
+    await script(host, 'note', [mark, tree], inStore(store)).then(() => void (store.notedTree = tree), () => undefined)
+  }
   return { tree, changes }
+}
+
+export const isIgnoreFile = (path: string) => path.split('/').at(-1) === '.gitignore'
+
+/**
+ * `old`: new to git only because an ignore rule went. Since the last snapshot neither the file was touched nor a folder above it moved here:
+ * a folder that was there then did not move while its inode is the one noted, whatever touched it.
+ * `unsure`: a folder above it was touched, inside one that was ignored whole, whose own folders nobody noted.
+ */
+const uncovered = async (host: Host, store: Store, changes: FoundChange[]): Promise<{ old: Set<string>; unsure: Set<string> }> => {
+  const [old, unsure] = [new Set<string>(), new Set<string>()]
+  const created = changes.filter(change => !change.before).map(change => change.path)
+  if (!store.lastScan || created.length === 0 || !(store.hasNewIgnore || changes.some(change => isIgnoreFile(change.path)))) return { old, unsure }
+  const foldersOf = (path: string) => path.split('/').slice(0, -1).map((_, n, parts) => `./${parts.slice(0, n + 1).join('/')}`)
+  const folders = [...new Set(created.flatMap(foldersOf))]
+  const asked = [...folders, ...created.map(path => `./${path}`)]
+  const touched = new Set(splitNul((await script(host, 'touched', [store.lastScan], inStore(store, asked.map(path => `${path}\0`).join('')))).stdout))
+  const same = new Set<string>()
+  if (folders.some(folder => touched.has(folder))) {
+    const { stdout } = await script(host, 'same', [store.lastScan], inStore(store, folders.map(path => `${path}\0${path}/\0`).join('')))
+    for (const row of stdout.split('\n')) same.add(row.slice(row.indexOf(' ') + 1))
+  }
+  for (const path of created) {
+    if (touched.has(`./${path}`)) continue
+    const above = foldersOf(path)
+    const strange = above.findIndex(folder => touched.has(folder) && !same.has(folder) && !same.has(`${folder}/`))
+    if (strange < 0) old.add(path)
+    else if (above.slice(0, strange).some(folder => same.has(`${folder}/`))) unsure.add(path)
+  }
+  return { old, unsure }
 }
 
 const addCounts = async (host: Host, store: Store, base: string | undefined, tree: string, changes: FoundChange[]) => {
