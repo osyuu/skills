@@ -68,6 +68,7 @@ Section status: settled, `d2c7dee`.
 | Each stage hands over the next command | Binding | keep | Global |
 | Offer `/clear` once state is on disk | Binding/World | keep | Global |
 | One spec document, no derived copies | World | keep | Global principle; project supplies the document's path |
+| Suggest `correct` on a repeated mistake; team-repo checks stay local | Binding/World | keep | Global |
 
 ### Git
 | Rule | Class | Status | Layer |
