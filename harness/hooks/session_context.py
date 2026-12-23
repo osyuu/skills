@@ -4,14 +4,17 @@
 # ///
 """SessionStart：注入使用者的全域規範，不做任何限制。
 
-全域規範放在 plugin 裡（`global-rules.md`），各台重跑 bootstrap/install.sh 時只拿到已推上去的版本，
-不靠 `~/.claude/CLAUDE.md` 的 symlink。additionalContext 上限 10,000 字元且無法調高，
-超過時截斷規範並在開頭說明。
+全域規範放在 plugin 裡（`global-rules.md`），各台只拿到已推上去的版本，不靠 `~/.claude/CLAUDE.md` 的 symlink。additionalContext 上限 10,000 字元且無法調高，
+超過時截斷規範並在開頭說明。規範裡的 `{{commit_types}}` 換成 git_gate 實際檢查的那份清單。
 """
 
 import json
 import os
 import sys
+
+# PYTHONSAFEPATH keeps the script's folder off sys.path, and then no rules are injected at all.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from git_gate import TYPES
 
 CAP = 10_000
 RULES_HEADER = (
@@ -25,7 +28,7 @@ def rules() -> str | None:
     root = os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.join(os.path.dirname(__file__), "..")
     try:
         with open(os.path.join(root, "global-rules.md"), encoding="utf-8") as fh:
-            return fh.read().strip()
+            return fh.read().strip().replace("{{commit_types}}", TYPES.replace("|", " | "))
     except OSError:
         return None
 

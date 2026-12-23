@@ -75,7 +75,7 @@ Section status: settled, `d2c7dee`.
 | Commit or push only when asked | World | keep | Global |
 | New branch before changing the default branch | World | keep | Global |
 | English commit messages stating why | World | keep | Global default; a team repo may override |
-| Conventional Commits (type list mirrored in `git_gate.py`) | World | keep | Global default; a team repo may override |
+| Conventional Commits (type list filled in from `git_gate.py`) | World | keep | Global default; a team repo may override |
 | `BREAKING CHANGE:` in the body, never `!` | World | keep | Global default; a team repo may override |
 | Dead code cleared in a separate commit before a refactor | World | keep | Global |
 | Commits are checkpoints; tidy after review, tree-preserving | World | keep | Global |

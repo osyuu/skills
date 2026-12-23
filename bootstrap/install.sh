@@ -10,9 +10,11 @@
 #
 # clone 放哪都行——REPO 由腳本自己的位置推導，裝完搬走也不影響：statusline.sh 的 symlink
 # 指向 osyuu marketplace 的本機副本，同樣隨 autoUpdate 更新。
-set -eu
+# **不開 set -e。** 一步失敗只能少那一步；開了它，後面的 settings、MCP、驗證會整段不跑。
+# 代價是失敗不會自己停：後一步依賴前一步時（先備份再覆蓋），要自己寫 || return。
+set -u
 
-REPO=$(cd "$(dirname "$0")/.." && pwd)
+REPO=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 DEST="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
 DRY=""
 
@@ -58,7 +60,7 @@ echo
 # --- 1. marketplace ---------------------------------------------------------
 echo "[1/6] marketplace"
 # **已登記的不重 add**：對既有 marketplace 再 add 會改寫它的 settings 條目，把 autoUpdate 洗掉。
-_known=$(claude plugin marketplace list 2>/dev/null || true)
+_known=$(claude plugin marketplace list 2>/dev/null)
 for entry in ${MARKETPLACES}; do
     m="${entry#*=}"
     printf '  %s ... ' "${m}"
@@ -81,15 +83,15 @@ echo "[2/6] plugin"
 # 兩份會同時載入、skill 名稱相撞，而且沒有任何錯誤訊息。
 if claude plugin list 2>/dev/null | grep -qF "ui-ux-pro-max@ui-ux-pro-max-skill"; then
     echo "  移除舊來源 ui-ux-pro-max@ui-ux-pro-max-skill（改由 osyuu 提供）"
-    run claude plugin uninstall ui-ux-pro-max@ui-ux-pro-max-skill >/dev/null 2>&1 || true
-    run claude plugin marketplace remove ui-ux-pro-max-skill >/dev/null 2>&1 || true
+    run claude plugin uninstall ui-ux-pro-max@ui-ux-pro-max-skill >/dev/null 2>&1
+    run claude plugin marketplace remove ui-ux-pro-max-skill >/dev/null 2>&1
 fi
 for p in ${PLUGINS}; do
     printf '  %s ... ' "${p}"
     if [ -n "${DRY}" ]; then echo "(dry)"; continue; fi
     if ! claude plugin install "${p}" >/dev/null 2>&1; then echo "安裝失敗（第 6 段會查實際狀態）"; continue; fi
     # install 對已裝的只回 OK、不升級；升級要另外 update。
-    _u=$(claude plugin update --json "${p}" 2>/dev/null || true)
+    _u=$(claude plugin update --json "${p}" 2>/dev/null)
     _old=$(printf '%s' "${_u}" | sed -n 's/.*"oldVersion":"\([^"]*\)".*/\1/p')
     _new=$(printf '%s' "${_u}" | sed -n 's/.*"newVersion":"\([^"]*\)".*/\1/p')
     case "${_u}" in
@@ -108,7 +110,6 @@ link() {
     if [ -L "${dst}" ] && [ "$(readlink "${dst}")" = "${src}" ]; then
         echo "  ${dst} 已指向來源，跳過"; return
     fi
-    # 一個連結建不起來只能少這一個：set -e 會讓後面的 settings、MCP、驗證全部不跑。
     # 要在備份之前檢查，否則原檔已被移走而新連結沒建成；dry run 也走這裡。
     if { [ -e "${dir}" ] || [ -L "${dir}" ]; } && { [ ! -d "${dir}" ] || [ ! -w "${dir}" ] || [ ! -x "${dir}" ]; }; then
         echo "  ✗ ${dir} 不是可寫入的資料夾（失效的 symlink、一般檔案或唯讀），${dst} 未連結。修好後重跑。"
@@ -121,7 +122,7 @@ link() {
         bak="${dst}.bak-$(date +%Y%m%d-%H%M%S)"
         echo "  ${dst} 是 symlink，指向 ${cur}"
         if [ -n "${DRY}" ]; then echo "    (dry) 會保留舊連結到 ${bak}"; else
-            echo "    保留舊連結到 ${bak}"; mv "${dst}" "${bak}"; fi
+            echo "    保留舊連結到 ${bak}"; mv "${dst}" "${bak}" || return; fi
     elif [ -e "${dst}" ]; then
         bak="${dst}.bak-$(date +%Y%m%d-%H%M%S)"
         if ! diff -q "${dst}" "${src}" >/dev/null 2>&1; then
@@ -129,7 +130,7 @@ link() {
             echo "     diff ${bak} ${src}"
         fi
         if [ -n "${DRY}" ]; then echo "  (dry) 會備份到 ${bak}"; else
-            echo "  備份到 ${bak}"; mv "${dst}" "${bak}"; fi
+            echo "  備份到 ${bak}"; mv "${dst}" "${bak}" || return; fi
     fi
     if ! run mkdir -p "${dir}" || ! run ln -sfn "${src}" "${dst}"; then
         echo "  ✗ ${dst} 連結失敗，原因見上一行。修好後重跑。"
@@ -177,11 +178,8 @@ fi
 # --- 4. settings merge ------------------------------------------------------
 echo
 echo "[4/6] settings.json（合併，不覆蓋 enabledPlugins；extraKnownMarketplaces 只開 autoUpdate）"
-# **這段失敗不可以殺掉後面兩段。** 壞掉的 settings.json 會讓 json.load 拋例外，
-# 而 set -e 會讓整支腳本止在這裡——此時 symlink 已經建好，狀態是半完成，
-# 而使用者只看到一段 traceback、看不到任何驗證結果。所以 python 自己吞例外，
-# 並且整段用 || true 收尾。uv 本身失敗（例如抓不到 Python）也落在同一個 || true。
-DRY="${DRY}" DEST="${DEST}" REPO="${REPO}" MARKETPLACES="${MARKETPLACES}" uv run --quiet --no-project python - <<'PYEOF' || true
+# python 自己接住例外並說明哪段被跳過；不接的話使用者只看到 traceback，不知道 settings 沒合併。
+DRY="${DRY}" DEST="${DEST}" REPO="${REPO}" MARKETPLACES="${MARKETPLACES}" uv run --quiet --no-project python - <<'PYEOF'
 import json, os, sys
 
 dry = bool(os.environ.get("DRY"))
@@ -280,8 +278,7 @@ echo
 echo "[5/6] MCP server（user scope；缺的才加，既有的不改）"
 # user scope 的 server 存在 .claude.json，不在 settings.json。那個檔 Claude Code 執行中會改寫，
 # 所以這裡只讀它來比對，寫入一律走 claude mcp add-json。
-# 失敗同樣不可以殺掉第 6 段，理由同第 4 段。
-DRY="${DRY}" REPO="${REPO}" uv run --quiet --no-project python - <<'PYEOF' || true
+DRY="${DRY}" REPO="${REPO}" uv run --quiet --no-project python - <<'PYEOF'
 import json, os, subprocess, sys
 
 dry = bool(os.environ.get("DRY"))
@@ -322,11 +319,11 @@ for name, spec in frag.items():
             print(f"  (dry) 會加入 {name}")
             continue
         r = subprocess.run(["claude", "mcp", "add-json", "-s", "user", name, json.dumps(spec)],
-                           capture_output=True, text=True)
+                           capture_output=True)
         if r.returncode == 0:
             print(f"  + {name}（需要登入的話，在 session 裡跑 /mcp）")
         else:
-            print(f"  ✗ {name} 加入失敗：{(r.stderr or r.stdout).strip()[:200]}")
+            print(f"  ✗ {name} 加入失敗：{(r.stderr or r.stdout).decode(errors='replace').strip()[:200]}")
         continue
     # 本機的值一律不印：url、args、env 都可能帶金鑰。只印鍵名與片段的值。
     diff = [k for k, v in spec.items() if local_spec.get(k) != v]
@@ -351,7 +348,7 @@ echo "[6/6] 驗證"
 if [ -n "${DRY}" ]; then
     echo "  (dry，跳過)"
 else
-    _list=$(claude plugin list 2>/dev/null || true)
+    _list=$(claude plugin list 2>/dev/null)
     _missing=""
     _disabled=""
     for p in ${PLUGINS}; do
@@ -451,7 +448,7 @@ EOF
     # **第 5 段印了「+」不等於 server 在。** 同 plugin：加入失敗與成功之外，
     # 還有加進了別的 scope、或之後被手動移除，畫面上都看不出來。
     _mcp_names=$(uv run --quiet --no-project python -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1], encoding="utf-8"))))' \
-                 "${REPO}/bootstrap/mcp.fragment.json" 2>/dev/null || true)
+                 "${REPO}/bootstrap/mcp.fragment.json" 2>/dev/null)
     _mcp_missing=""
     for n in ${_mcp_names}; do
         claude mcp get "${n}" 2>/dev/null | grep -q 'Scope: User config' || _mcp_missing="${_mcp_missing} ${n}"

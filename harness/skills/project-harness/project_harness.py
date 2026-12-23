@@ -9,7 +9,7 @@
   apply    write one section of CLAUDE.local.md from a draft, and reconcile its imports fence, atomically
 
 The default root is the cwd's work tree, whose CLAUDE.local.md is the one Claude Code loads there.
-Never writes CLAUDE.md or .gitignore. Design: docs/design/project-harness.md.
+Never writes CLAUDE.md or .gitignore.
 """
 
 import argparse
@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 LOCAL = "CLAUDE.local.md"
@@ -42,12 +43,14 @@ def fence(section: str, edge: str) -> str:
     return f"<!-- project-harness:{section}:{edge} -->"
 
 
-def git(root: Path, *args: str) -> str | None:
+def git(root: Path, *args: str, stdin: str = "") -> str | None:
+    """Every git call goes through here: paths survive in any encoding. Pass -z when git prints a list of paths,
+    or it quotes the ones with non-ASCII characters."""
     try:
-        out = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True)
+        out = subprocess.run(["git", "-C", str(root), *args], input=os.fsencode(stdin), capture_output=True, check=True)
     except (OSError, subprocess.CalledProcessError):
         return None
-    return out.stdout.strip()
+    return os.fsdecode(out.stdout).rstrip("\n")
 
 
 def default_root() -> Path:
@@ -316,17 +319,13 @@ def import_text(text: str) -> str:
 
 def layout(root: Path) -> list[str]:
     dirs = sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
-    if not dirs or git(root, "rev-parse", "--git-dir") is None:
-        return dirs
-    try:
-        ignored = subprocess.run(
-            ["git", "-C", str(root), "check-ignore", "--stdin"],
-            input="\n".join(d + "/" for d in dirs), capture_output=True, text=True,
-        ).stdout.split()
-    except OSError:
-        return dirs
-    drop = {d.rstrip("/") for d in ignored}
-    return [d for d in dirs if d not in drop]
+    # Composed as well: macOS git matches ignore patterns against composed names, whatever the disk holds.
+    forms = {d: {d, unicodedata.normalize("NFC", d)} for d in dirs}
+    # No trailing slash: git refuses `link/` on a symlink and drops the rest of the query with it.
+    # None is both "nothing ignored" and "not a repo"; every directory stays either way.
+    ignored = git(root, "check-ignore", "-z", "--stdin", stdin="".join(f + "\0" for fs in forms.values() for f in fs))
+    drop = set((ignored or "").split("\0"))
+    return [d for d in dirs if not forms[d] & drop]
 
 
 # --- CLAUDE.local.md ---------------------------------------------------------
