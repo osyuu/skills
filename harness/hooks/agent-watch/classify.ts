@@ -666,6 +666,27 @@ export type CommandResult = {
   isUnfinished: boolean
 }
 
+const NAMES_KEPT = 20
+const NAME_CHARS = 200
+/** How runners name a failed test, each on a line of its own. */
+const FAILED_NAMES = [
+  /^[ \t]*✖ (?!failing tests:)(.+?)(?: \([\d.]+m?s\))?$/gm,
+  /^[ \t]+● (?!Console$)(.+)$/gm,
+  /^ FAIL  (.+ > .+)$/gm,
+  /^FAILED (\S+::.+?)(?: - .*)?$/gm,
+  /^\d+:\d+ (?:\+\d+ )?(?:~\d+ )?-\d+: (.+) \[E\]$/gm,
+  /^[ \t]*--- FAIL: (\S+)/gm,
+  /^test (.+) \.\.\. FAILED$/gm,
+  /^Test Case '(.+)' failed \(/gm,
+  /^\S+ Test (?!run |case )(.+) failed after /gm,
+  /^(?:FAIL|ERROR): (\w+ \(.+\))$/gm,
+]
+
+export const failedNames = (output: string): string[] => {
+  const names = FAILED_NAMES.flatMap(pattern => [...output.matchAll(pattern)].map(match => match[1]!.trim().slice(0, NAME_CHARS)))
+  return [...new Set(names)].slice(0, NAMES_KEPT)
+}
+
 const failuresIn = ({ count, uncounted }: Pattern, output: string) =>
   !count || uncounted?.test(output) ? 0 : [...output.matchAll(count)].reduce((sum, [, failures = '1']) => sum + Number(failures), 0)
 

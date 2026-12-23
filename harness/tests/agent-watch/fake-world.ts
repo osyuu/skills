@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 
-import type { RunInit, RunResult } from '../hooks/host'
-import { MAX_BYTES, SCRIPTS } from '../hooks/snapshot'
+import type { RunInit, RunResult } from '../../hooks/agent-watch/host'
+import { MAX_BYTES, SCRIPTS } from '../../hooks/agent-watch/snapshot'
 import type { Left } from './scenarios'
 import { processTable } from './scenarios'
 

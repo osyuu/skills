@@ -3,7 +3,7 @@ import type { Host } from './host'
 import type { Log } from './log'
 import type { Around, Location, Orphans, Store } from './snapshot'
 import { MAIN } from './model'
-import { classify, isOnlyRemoval, isSecret, mayCarrySecret, parse, testOutcome } from './classify'
+import { classify, isOnlyRemoval, isSecret, mayCarrySecret, parse, testOutcome, failedNames } from './classify'
 import { MAX_BYTES, count, entryOf, hashFile, hashText, isEncrypted, isIgnoreFile, locate, lookAround, mayHoldEncrypted, moveEntry, openStore, orphanGroups, ownerOf, processesApart, repositoriesOf, snapshot } from './snapshot'
 
 /** A tool waits this long for the recorder at most; past it the tool runs and a gap opens. */
@@ -681,6 +681,7 @@ export const createRecorder = (host: Host, log: Log, folder: string, projectDir:
     running.delete(call.id)
     const isUnconfirmed = isSkipped && !result.isReadOnly
     const outcome = test && testOutcome(test, result)
+    const failedTests = outcome?.outcome === 'failed' ? failedNames(result.output) : []
     const isCommandWithheld = isSkipped ? undefined : carriesSecret(call.command, reached, named) || withheld
     record({
       kind: 'action',
@@ -689,7 +690,7 @@ export const createRecorder = (host: Host, log: Log, folder: string, projectDir:
       at: call.at,
       end: await host.now(),
       labels: labels.map((label): Label => (label.kind === 'test' && outcome ? { kind: 'test', ...outcome } : label)),
-      ...(isCommandWithheld ? { isCommandWithheld } : { command: shorten(call.command) }),
+      ...(isCommandWithheld ? { isCommandWithheld } : { command: shorten(call.command), ...(failedTests.length > 0 && { failedTests }) }),
       ...(call.description !== undefined && { description: call.description }),
       ...(result.hasFailed && { hasFailed: true as const }),
       ...(isUnconfirmed && { isUnconfirmed: true as const }),
@@ -1051,8 +1052,6 @@ export const createRecorder = (host: Host, log: Log, folder: string, projectDir:
       await meet(call.agent)
       record({ kind: 'action', id: call.id, agent: call.agent, at: call.at, end: await host.now(), ...note })
     },
-    /** A command that may write is under way: what it changed is compared only once it ends. */
-    hasPending: () => [...running.values()].some(one => !one.isSkipped),
     /** False only once git said so: a git that cannot be read is a gap. */
     isGit: () => main !== null,
     /** A command that began under the recorder before, whose end was not seen yet. */

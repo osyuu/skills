@@ -14,13 +14,8 @@
   "plugins": [
     {
       "name": "osyuu-harness",
-      "description": "Hooks that gate only what a machine can decide: force pushes, remote ref deletions and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good. Also ships the user-invoked project-harness skill, which keeps a repo's personal CLAUDE.local.md. Installs mattpocock-skills and ui-ux-pro-max as dependencies. Needs uv.",
+      "description": "Hooks that gate only what a machine can decide: force pushes, remote ref deletions and work-tree-destroying git commands ask first, commit messages must be Conventional Commits, sub-agents never run Fable; and the user's global rules are injected at session start. Never judges whether work is done or good. Also ships the user-invoked project-harness skill, which keeps a repo's personal CLAUDE.local.md. Also ships agent-watch, a view-only pane that shows, live and grouped by task, which files each agent changes and why, with diffs; open it with /osyuu-harness:agent-watch, or /agent-watch while an agent works. Installs mattpocock-skills and ui-ux-pro-max as dependencies. Needs uv.",
       "source": "./harness"
-    },
-    {
-      "name": "agent-watch",
-      "description": "A pane that shows, live and grouped by agent, which files each Claude Code agent changes, with diffs, what the agent did before each change, and facts to compare with its own summary. View only: it blocks nothing and tells the model nothing. Open it with /agent-watch.",
-      "source": "./agent-watch"
     },
     {
       "name": "ui-ux-pro-max",

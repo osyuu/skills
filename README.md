@@ -41,14 +41,15 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 
 退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
 
-## 看 agent 改了什麼（`agent-watch`）
+## 看 agent 改了什麼（`osyuu-harness:agent-watch`）
 
-`/agent-watch` 開一個面板，即時按 agent 列出改了哪些檔案；按檔案看 diff 與改之前做了什麼，按 agent 看紀錄到的事實和它的自述並列。只看不擋，也不回報給模型。
+`/osyuu-harness:agent-watch` 開一個面板，像 IDE 看 git 一樣：每個任務一句意圖，下面是它改的檔案，點檔案看 diff。agent 正在工作時打短名 `/agent-watch`，會立刻打開，不用排隊。只看不擋，也不回報給模型。
 
-- 分不出是誰改的列「來源不明」，不猜。已知看不出來的情況寫在設計文件，最常見的是：只有一個 agent 的指令在跑時，你自己改的檔案會算到它頭上。
+- 意圖由 Haiku 看 diff 寫，標「AI」；面板開著才會寫，機密檔的內容不會送出。
+- 分不出是誰改的就列「不確定是誰改的」，不猜。已知看不出來的情況寫在設計文件，最常見的是：只有一個 agent 的指令在跑時，你自己改的檔案會算到它頭上。
 - 紀錄放在 plugin 自己的資料夾，7 天後刪除；機密檔、二進位檔、超過 1 MB 的檔案只記錄有改動。
-- 不在 `install.sh` 的清單裡，要自己裝：`claude plugin install agent-watch@osyuu`。
-- 測試：`claude plugin test agent-watch`，以及對真的 git 跑同一組情境的 `node --test agent-watch/tests/real-git.mjs`。
+- 跟著 `osyuu-harness` 一起裝，沒有另外的開關。
+- 測試：`claude plugin test harness`，以及對真的 git 跑同一組情境的 `node --test harness/tests/agent-watch/real-git.mjs`。
 
 ## 設計文件（`docs/design/`）
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { MAIN, changesOf } from '../hooks/model'
+import { MAIN, changesOf } from '../../hooks/agent-watch/model'
 import { DATA, ROOT } from './fake-world'
 import { LOG, SESSION, pluginRig } from './rig'
 import { scenarios } from './scenarios'

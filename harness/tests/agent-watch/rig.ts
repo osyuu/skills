@@ -2,9 +2,9 @@ import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import { mock } from 'claude-code/testing'
 
-import type { Entry } from '../hooks/model'
+import type { Entry } from '../../hooks/agent-watch/model'
 import type { Ending, Rig } from './scenarios'
-import { MAIN, fold } from '../hooks/model'
+import { MAIN, fold } from '../../hooks/agent-watch/model'
 import { DATA, ROOT, fakeWorld } from './fake-world'
 
 export const SESSION = 'session-1'
@@ -19,6 +19,9 @@ export const pluginRig = async ($: Engine, on: On, setUp: (world: ReturnType<typ
   const clock = mock.clock(on, { now: new Date(2026, 11, 22, 14, 30).getTime() })
   const bodies = new Map<string, () => Promise<unknown>>()
   const opened: { id: string; placement?: string }[] = []
+  const closed: string[] = []
+  const asked: { model: string; prompt: string }[] = []
+  let reply = '修正登入逾時後卡住'
 
   on('command.register', () => ({ value: { command: 'agent-watch' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -40,6 +43,17 @@ export const pluginRig = async ($: Engine, on: On, setUp: (world: ReturnType<typ
   on('ui.open', (_, e) => {
     opened.push(e)
     return { value: { isPlaced: true } }
+  })
+
+  on('ui.close', (_, e) => {
+    closed.push(e.id)
+    return { value: undefined } as never
+  })
+  on('ui.scroll', () => ({ value: {} }) as never)
+  on('ui.panes', () => ({ value: opened.map(({ id }) => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })) }))
+  on('model.complete', (_, e) => {
+    asked.push(e as never)
+    return { value: { isAnswered: true, text: reply, model: 'haiku', usage: { input_tokens: 1_000, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } as never }
   })
 
   await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
@@ -171,5 +185,5 @@ export const pluginRig = async ($: Engine, on: On, setUp: (world: ReturnType<typ
     }
   })
 
-  return { ...rig, world, clock, opened, entries, tick }
+  return { ...rig, world, clock, opened, closed, asked, setReply: (text: string) => void (reply = text), entries, tick }
 }

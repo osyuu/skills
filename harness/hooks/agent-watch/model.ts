@@ -38,6 +38,8 @@ export type ActionEntry = {
   isCommandWithheld?: true | 'unchecked'
   description?: string
   hasFailed?: true
+  /** The tests its output names as failed. */
+  failedTests?: string[]
   /** Skipped as read-only, but the engine did not confirm it: it may have written. */
   isUnconfirmed?: true
 }
@@ -89,7 +91,10 @@ export type BackgroundEntry = { kind: 'background'; at: number; id: string; hasE
  */
 export type Reach = { agent?: string; command?: string; roots?: string[]; groups?: number[]; since?: number; mayDetach?: true }
 
-export type Entry = BackgroundEntry | AgentEntry | PromptEntry | AnswerEntry | ActionEntry | ChangeEntry | GapEntry
+/** One call to the small model for a task's one-line intent. `text` absent: it answered nothing usable, and is not asked again. */
+export type IntentEntry = { kind: 'intent'; at: number; task: string; text?: string }
+
+export type Entry = IntentEntry | BackgroundEntry | AgentEntry | PromptEntry | AnswerEntry | ActionEntry | ChangeEntry | GapEntry
 
 /** Changes that each start from the content the one before ended with, so they join into one diff. */
 export type Segment = { changes: ChangeEntry[]; store: string; before: Side; after: Side; withheld?: Withheld }
@@ -101,6 +106,24 @@ export type FileView = {
   lastAt: number
   isSharedWithAgent: boolean
   isSharedWithUnknown: boolean
+}
+
+/** What an agent did for one prompt: here what a commit is to an IDE. */
+export type TaskView = {
+  id: string
+  agent: string
+  /** Its intent in one line; until a model has written one, what it was asked. */
+  title: string
+  isIntent: boolean
+  /** The intent was written before the last of its changes, or never. */
+  isIntentDue: boolean
+  prompt?: string
+  answer?: string
+  files: FileView[]
+  isRunning: boolean
+  /** Its last test run failed, and no run after it, whoever made it, passed: a test is often made to fail once on purpose. */
+  failedTest?: ActionEntry
+  lastAt: number
 }
 
 export type Line = { key: string; at: number; end: number; text: string; actions: ActionEntry[] }
@@ -123,6 +146,8 @@ export type AgentView = {
 
 export type Watch = {
   agents: AgentView[]
+  /** Running ones first, then the latest. */
+  tasks: TaskView[]
   unknown: FileView[]
   gaps: GapEntry[]
   names: Map<string, string>
@@ -273,18 +298,59 @@ const factsOf = (agent: string, actions: ActionEntry[], changes: ChangeEntry[]):
     facts.push(`跑${name}的那個指令還有別的步驟，它改的檔案可能有些在測試之後`)
   }
   if (changes.some(change => change.agent === null && change.running?.includes(agent) && isLater(change))) {
-    facts.push(`${name}之後還有來源不明的改動`)
+    facts.push(`${name}之後還有檔案被改，不確定是誰改的`)
   }
   return facts
 }
 
+const TITLE_CHARS = 40
+
+/** The first line of a prompt that says something: a paste comes in tags. */
+const headOf = (prompt: string) => prompt.replace(/<\/?[a-z_]+(?: [^<>]*)?>/g, '').split('\n').map(line => line.trim()).find(line => line !== '') ?? ''
+
+const outcomeOf = (action: ActionEntry) => action.labels.findLast(label => label.kind === 'test')?.outcome
+
+type Agent = { entry: AgentEntry; prompts: PromptEntry[]; answers: AnswerEntry[]; actions: ActionEntry[] }
+
+const tasksOf = ({ entry, prompts, answers, actions }: Agent, changes: ChangeEntry[], intents: Map<string, IntentEntry>, passedAt: number): TaskView[] => {
+  const starts = prompts.length === 0 ? [-Infinity] : [-Infinity, ...prompts.slice(1).map(prompt => prompt.at)]
+  return starts.flatMap((from, n) => {
+    const isWithin = ({ at }: { at: number }) => at >= from && at < (starts[n + 1] ?? Infinity)
+    const id = `${entry.id}:${n}`
+    const files = filesOf(entry.id, changes.filter(change => change.agent !== entry.id || isWithin(change)))
+    const answer = answers.findLast(isWithin)
+    const isLast = n === starts.length - 1
+    const prompt = prompts[n]
+    const isRunning = isLast && (entry.id === MAIN ? prompt !== undefined && answer === undefined : entry.status !== 'ended')
+    const tested = actions.filter(isWithin).findLast(action => action.labels.some(label => label.kind === 'test'))
+    const failedTest = tested !== undefined && tested.at > passedAt && outcomeOf(tested) === 'failed' ? tested : undefined
+    if (files.length === 0 && !isRunning && !failedTest) return []
+    const lastAt = Math.max(files[0]?.lastAt ?? 0, prompt?.at ?? entry.at)
+    const intent = intents.get(id)
+    return [{
+      id,
+      agent: entry.id,
+      title: intent?.text ?? ((entry.id !== MAIN && n === 0 && entry.name) || headOf(prompt?.text ?? '') || '沒有記錄到任務').replace(new RegExp(`^(.{${TITLE_CHARS}}).+$`, 'su'), '$1…'),
+      isIntent: intent?.text !== undefined,
+      isIntentDue: files.length > 0 && !(intent && intent.at >= files[0]!.lastAt),
+      ...(prompt && { prompt: prompt.text }),
+      ...(answer && { answer: answer.text }),
+      files,
+      isRunning,
+      ...(failedTest && { failedTest }),
+      lastAt,
+    }]
+  })
+}
+
 export const fold = (entries: readonly Entry[]): Watch => {
-  const agents = new Map<string, { from: number; entry: AgentEntry; prompts: PromptEntry[]; answer?: AnswerEntry; actions: ActionEntry[] }>()
+  const agents = new Map<string, { from: number; entry: AgentEntry; prompts: PromptEntry[]; answers: AnswerEntry[]; actions: ActionEntry[] }>()
+  const intents: IntentEntry[] = []
   const gaps = new Map<string, GapEntry>()
   const recorded: ChangeEntry[] = []
   const unconfirmed = new Set<string>()
   const agentOf = (id: string, at: number) => {
-    const found = agents.get(id) ?? { from: at, entry: { kind: 'agent', at, id }, prompts: [], actions: [] }
+    const found = agents.get(id) ?? { from: at, entry: { kind: 'agent', at, id }, prompts: [], answers: [], actions: [] }
     found.from = Math.min(found.from, at)
     agents.set(id, found)
     return found
@@ -295,7 +361,8 @@ export const fold = (entries: readonly Entry[]): Watch => {
       const found = agentOf(entry.id, entry.at)
       found.entry = { ...found.entry, ...entry }
     } else if (entry.kind === 'prompt') agentOf(entry.agent, entry.at).prompts.push(entry)
-    else if (entry.kind === 'answer') agentOf(entry.agent, entry.at).answer = entry
+    else if (entry.kind === 'answer') agentOf(entry.agent, entry.at).answers.push(entry)
+    else if (entry.kind === 'intent') intents.push(entry)
     else if (entry.kind === 'action') {
       agentOf(entry.agent, entry.at).actions.push(entry)
       if (entry.isUnconfirmed) unconfirmed.add(entry.id)
@@ -308,13 +375,14 @@ export const fold = (entries: readonly Entry[]): Watch => {
   const changes = recorded.map(change =>
     change.readers?.some(id => unconfirmed.has(id)) ? { ...change, agent: null, doubt: 'unconfirmed' as const } : change,
   )
-  const views = [...agents.values()].map(({ from, entry, prompts, answer, actions }): AgentView => {
+  const views = [...agents.values()].map(({ from, entry, prompts, answers, actions }): AgentView => {
+    const answer = answers.at(-1)
     const ordered = actions.toSorted((a, b) => a.at - b.at)
     const files = filesOf(entry.id, changes)
     const unknownNearby = new Set(changes.filter(change => change.agent === null && change.running?.includes(entry.id)).map(change => change.path)).size
     const isRunning = entry.id === MAIN || entry.status !== 'ended'
     const hasGap = [...gaps.values()].some(gap => (gap.to ?? Infinity) > from && (isRunning || gap.at < entry.at))
-    const noChange = hasGap ? '沒有記錄到改動，紀錄不完整' : '沒有檔案改動'
+    const noChange = hasGap ? '沒有記錄到改動，但紀錄可能有漏' : '沒有檔案改動'
     return {
       id: entry.id,
       name: entry.id === MAIN ? '主 agent' : `subagent：${entry.name ?? `沒有名字（${entry.id}）`}`,
@@ -328,13 +396,17 @@ export const fold = (entries: readonly Entry[]): Watch => {
       lines: linesOf(ordered, changes),
       facts: [
         files.length > 0 ? `改了 ${files.length} 個檔案` : noChange,
-        ...(unknownNearby > 0 ? [`它在跑的時候有 ${unknownNearby} 個檔案被改，來源不明，可能是它也可能不是`] : []),
+        ...(unknownNearby > 0 ? [`它在跑的時候有 ${unknownNearby} 個檔案被改，不確定是不是它改的`] : []),
         ...factsOf(entry.id, ordered, changes),
       ],
     }
   })
 
+  const lastIntents = new Map(intents.map(intent => [intent.task, intent]))
+  const passedAt = entries.reduce((last, entry) => (entry.kind === 'action' && outcomeOf(entry) === 'passed' ? Math.max(last, entry.at) : last), -Infinity)
+  const tasks = [...agents.values()].flatMap(agent => tasksOf(agent, changes, lastIntents, passedAt)).sort((a, b) => Number(b.isRunning) - Number(a.isRunning) || b.lastAt - a.lastAt)
   return {
+    tasks,
     agents: [...views.filter(view => view.isRunning), ...views.filter(view => !view.isRunning)],
     unknown: filesOf(null, changes),
     gaps: [...gaps.values()].sort((a, b) => a.at - b.at),

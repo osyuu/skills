@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { ActionEntry, ChangeEntry, Entry, Label, Side } from '../hooks/model'
-import { MAIN, changesOf, fold } from '../hooks/model'
+import type { ActionEntry, ChangeEntry, Entry, Label, Side } from '../../hooks/agent-watch/model'
+import { MAIN, changesOf, fold } from '../../hooks/agent-watch/model'
 
 const side = (oid: string | null): Side => (oid === null ? null : { oid, mode: '100644' })
 const change = (at: number, agent: string | null, path: string, before: string | null, after: string | null, more: Partial<ChangeEntry> = {}): ChangeEntry => ({
@@ -32,7 +32,7 @@ test('an agent that changed nothing is listed with that fact', () => {
 test('unknown changes made while an agent ran are held against its empty list', () => {
   const view = viewOf([agent(1, 'a', 'running'), change(2, null, 'x.txt', null, '1', { doubt: 'overlap', running: ['a', 'b'] })])
   expect(view.unknownNearby).toBe(1)
-  expect(view.facts[1]).toContain('來源不明')
+  expect(view.facts[1]).toContain('不確定是不是它改的')
 })
 
 test('a file two agents changed is in both groups, marked; an unknown change marks it apart', () => {
@@ -120,7 +120,7 @@ test('no change is flatly denied while the record of an agent has a gap', () => 
   const first = (...entries: Entry[]) => viewOf(entries).facts[0]
   const running = agent(10, 'a', 'running')
   const ended = agent(20, 'a', 'ended')
-  for (const entries of [[running, gap(12)], [running, gap(12, 14)], [running, ended, gap(15, 30)], [running, ended, gap(5, 11)], [gap(12), running, ended]]) expect(first(...entries)).toBe('沒有記錄到改動，紀錄不完整')
+  for (const entries of [[running, gap(12)], [running, gap(12, 14)], [running, ended, gap(15, 30)], [running, ended, gap(5, 11)], [gap(12), running, ended]]) expect(first(...entries)).toBe('沒有記錄到改動，但紀錄可能有漏')
   for (const entries of [[running, gap(5, 9)], [running, ended, gap(20)], [running, ended, gap(21, 25)], [running, ended]]) expect(first(...entries)).toBe('沒有檔案改動')
   expect(first(running, gap(12), change(13, 'a', 'x', '0', '1'))).toBe('改了 1 個檔案')
 })

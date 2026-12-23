@@ -11,13 +11,13 @@ import { describe, test } from 'node:test'
 import zlib from 'node:zlib'
 
 registerHooks({
-  resolve: (specifier, context, next) => next(/^\.\.?\/[^.]+$/.test(specifier) ? `${specifier}.ts` : specifier, context),
+  resolve: (specifier, context, next) => next(/^(?:\.\.?\/)+[^.]+$/.test(specifier) ? `${specifier}.ts` : specifier, context),
 })
-const { classify, mayCarrySecret, testOutcome } = await import('../hooks/classify.ts')
-const { openLog } = await import('../hooks/log.ts')
-const { fold } = await import('../hooks/model.ts')
-const { createRecorder } = await import('../hooks/recorder.ts')
-const { diffText } = await import('../hooks/snapshot.ts')
+const { classify, mayCarrySecret, testOutcome } = await import('../../hooks/agent-watch/classify.ts')
+const { openLog } = await import('../../hooks/agent-watch/log.ts')
+const { fold } = await import('../../hooks/agent-watch/model.ts')
+const { createRecorder } = await import('../../hooks/agent-watch/recorder.ts')
+const { diffText } = await import('../../hooks/agent-watch/snapshot.ts')
 const { processTable, scenarios } = await import('./scenarios.ts')
 
 const run = (argv, { cwd, env, stdin = '', timeoutMs = 30_000 } = {}) =>

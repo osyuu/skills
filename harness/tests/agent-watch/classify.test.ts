@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { Label } from '../hooks/model'
-import type { CommandResult } from '../hooks/classify'
-import { classify, isOnlyRemoval, isSecret, mayCarrySecret, testOutcome } from '../hooks/classify'
+import type { Label } from '../../hooks/agent-watch/model'
+import type { CommandResult } from '../../hooks/agent-watch/classify'
+import { classify, isOnlyRemoval, isSecret, mayCarrySecret, testOutcome, failedNames } from '../../hooks/agent-watch/classify'
 
 const words = (label: Label) => (label.kind === 'did' ? label.text : label.kind)
 const labelsOf = (command: string) => classify(command).labels.map(words)
@@ -639,4 +639,18 @@ test('options between run and the script, and shell words, hide no test run', ()
   for (const command of ['npm run test', 'npm run --silent test', 'npm run -w web test', 'npm -s run test', 'pnpm run --if-present test']) expect([command, outcomeOf(command, failed).outcome]).toEqual([command, 'failed'])
   for (const command of ['npm run', 'npm run --', 'npm run -s']) expect([command, classify(command).test]).toEqual([command, undefined])
   expect(classify('for i in 1 2; do npm test && break; done').labels.some(label => label.kind === 'unknown')).toBe(false)
+})
+
+test('failed tests are named as each runner names them', () => {
+  const cases: [string, string[]][] = [
+    ['✖ totals (0.9ms)\n✔ fine (0.1ms)\n  ✖ rejects (x) (1ms)\n✖ failing tests:\n✖ totals (0.9ms)', ['totals', 'rejects (x)']],
+    ['  ● cart › totals\n  ● Console\n', ['cart › totals']],
+    ['FAILED tests/test_a.py::test_x - assert 1 == 2', ['tests/test_a.py::test_x']],
+    ['00:01 +3 -1: cart totals [E]\n00:01 +3 -1: Some tests failed.', ['cart totals']],
+    ['--- FAIL: TestCart (0.00s)\nFAIL', ['TestCart']],
+    ['test cart::totals ... FAILED\ntest a ... ok', ['cart::totals']],
+    ["Test Case '-[Cart totals]' failed (0.1 seconds).", ['-[Cart totals]']],
+    ['error: something else', []],
+  ]
+  for (const [output, names] of cases) expect(failedNames(output)).toEqual(names)
 })

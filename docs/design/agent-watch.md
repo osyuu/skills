@@ -1,6 +1,6 @@
 # agent-watch
 
-Status: requirements decided in grilling, 2026-12-22; design below, same day. Implemented in `agent-watch/`. This file is the only statement of the rules; change them here.
+Status: requirements decided in grilling, 2026-12-22; design below, same day. Implemented in `harness/hooks/agent-watch/`. This file is the only statement of the rules; change them here.
 
 ## Problem
 
@@ -12,25 +12,25 @@ A Claude Code mod that shows, live and grouped by agent, which files each agent 
 
 Two aims, in priority order:
 
-1. **Not being misled**: the user can check an agent's claims against what happened.
-2. **Understanding the project** by following the changes.
+1. **Understanding a change at a glance**: what it is for, then its diff, as a commit in an IDE gives them.
+2. **Not being misled**: what is recorded stays true, and the way an agent got there can be opened.
 
-Where they conflict, the first wins: recorded facts take the main position; anything the agent says is secondary and labelled as its own statement (「自述」).
+Decided by the user on 2026-12-23, after using the first version: a person reads the point, not a page. The first screen carries one line of intent and the files; everything else is a press away. Anything a model or an agent wrote is marked (「AI」, 「自述」).
 
 ## Non-goals (first version)
 
 - Pausing an agent, reverting a change, or approving one. View only.
 - Deciding whether a statement is true or the work is good. Nothing is fed back to the model and nothing is blocked, so this is not a judge in the sense of `.out-of-scope/judge-hooks.md`.
-- Using a model to summarise commands or infer reasons. It would be one more account to verify.
+- Using a model for anything but the one-line intent of a task.
 - Browsing history across sessions.
 - Depending on Rex. It must work in any terminal.
 - Choosing the left or right side: the surface places the pane.
 
 ## Packaging
 
-- Plugin `agent-watch`, a second plugin of this repo in the `osyuu` marketplace, separate from `harness` so it can be disabled alone.
+- Part of the `osyuu-harness` plugin, decided by the user on 2026-12-23 for version 1; before that a plugin of its own. It can no longer be disabled alone.
 - A mod: hooks module in TypeScript/TSX.
-- Command `/agent-watch` opens the pane. It never opens by itself, and stays open for the session once opened. It runs at once while an agent works (`immediate`); queued, it could not show anything live.
+- `/osyuu-harness:agent-watch` and `/agent-watch` open the pane. It never opens by itself, and stays open for the session once opened. The full name comes from `commands/agent-watch.md`, since a module cannot register a name with a colon; such a command waits for the end of the turn. The short name runs at once while an agent works (`immediate`), which is when the pane is wanted.
 - Interface text is Traditional Chinese.
 
 ## Recording
@@ -49,7 +49,7 @@ Where they conflict, the first wins: recorded facts take the main position; anyt
 | Written by a background command after its call returned | Unknown source |
 | Found at a later check with no command to match, including the user's own editor changes | Unknown source |
 
-Never guess. The unknown-source group (「來源不明」) lists the agents running at the time.
+Never guess. The unknown-source group (「不確定是誰改的」) lists the agents running at the time.
 
 Commands that are plainly read-only (`ls`, `grep`, ...) skip the check. When unsure, check. A writing command wrongly skipped must surface later as unknown source, never under another agent.
 
@@ -65,32 +65,46 @@ Only file-editing tools are tracked. The pane permanently shows that this is not
 
 ### Failure
 
-The tool's own failure never blocks or fails an agent's work. The pane shows the affected period as incomplete, e.g. 「14:32 到 14:35 的紀錄不完整」. A gap that looks like normal operation is the worst outcome.
+The tool's own failure never blocks or fails an agent's work. The pane shows the affected period as incomplete, e.g. 「14:32 到 14:35 可能有漏」. A gap that looks like normal operation is the worst outcome.
 
-## Pane: file list
+## Pane: task list
 
 ```
-● 主 agent
-   main.dart        +4 −1
-● subagent：修登入
-   auth.dart        +12 −3  ⚠ 另一個 agent 也改過
-▸ subagent：補測試（已結束，3 個檔案）
+▾ 修正登入逾時後畫面卡住 AI
+     auth.dart        +12 −3
+     login_page.dart  +4 −1
+▸ 補上註冊頁的欄位檢查 AI
+     ✗ 測試失敗
 ```
 
-- Running agents first; ended agents below, collapsed.
-- Within a group, most recently changed file first.
-- A file changed by two agents appears in both groups, marked.
-- Scratch files, files outside the project and git-ignored files fold into one line, 「其他 N 個檔案」, which opens. Folded, never hidden.
+- A task is what one agent did for one prompt. It is listed if it changed files, is running, or its last test run failed.
+- Running tasks first, then the latest. The running ones and the first stand open.
+- 「✗ 測試失敗」 goes away once a later run by any agent passed: agents often make a test fail once on purpose. A pass of another suite clears it too; that is accepted.
+- A file changed by two tasks of different agents appears in both, marked.
+- Files outside the project and git-ignored files fold into one line, 「其他 N 個檔案」, which opens. Folded, never hidden.
+- What is wrong with the record now (an open gap, nothing recorded, a background command) is stated above the list. A gap that is over is one dim line below it, since every resumed session has one; the process view lists them all.
+- A file that was on screen is ticked and dimmed until it changes again.
+- Pressing 「✗ 測試失敗」 opens a tab with the names of the failed tests, taken from the runner's output, at most 20, and the command. Names are not kept where the command is withheld.
+- Warnings are in everyday words: 「不確定是誰改的」, 「可能有漏」.
+
+### Intent
+
+- One line, written by the small model from the task, the agent's last answer and the diffs, cut to about 15,000 characters. Marked 「AI」. Until it is there, or if it fails, the line shows the task's name.
+- It is asked for only while the pane is open, once a task has ended, and again if the task changes more files. Opening the pane late asks for the latest 10.
+- The content of a file that is not kept (secret, binary, over 1 MB) never goes to the model.
+- It covers the diff of that task only, not work the report tells of others. A reply without Chinese is dropped, and the task's name stays.
+- What it costs is not shown: measured on 2026-12-23 at about US$0.0002 a task, and the user has no use for it on screen.
 
 ## File view
 
-Pressing a file opens a full-window view; Esc returns to the conversation.
+Everything happens in the one pane, never full-window, and nothing on screen moves but the pane's own content (decided by the user on 2026-12-23: going to full screen and back is tiring).
 
-1. **Diff** (top): this agent's cumulative change to the file by default, then each single change, openable one by one.
-2. **Why** (below), from three sources only:
-   - the task given to the agent
-   - what it did before changing the file, as the activity record below
-   - what it said, labelled 「自述」
+- The pane draws a strip of tabs of its own: 「改動」 (the list), then one per opened file, each with ✕. Pressing a file that has a tab shows that tab. At most 8; the oldest goes.
+- A file tab holds 「‹ 上一個」 and 「下一個 ›」 through all files of the list, the intent, and the diff of that task's changes to the file. Leafing reuses the one tab.
+- 「看過程」 turns the same tab to the agent's record: its task, the facts, its summary labelled 「自述」, and the activity record below.
+- Once a tab is open the pane keeps one height, where it sits above the prompt.
+
+Why not a Claude Code pane per file: opening an open pane only changes its title, it stays behind (2.1.356), and closing it first makes the screen jump.
 
 Thinking text is not a source: it is almost always empty (see Facts).
 
@@ -172,20 +186,23 @@ From a probe on the 13 git projects, 2026-12-22: a snapshot through a private in
 ### Shape
 
 ```
-agent-watch/
-  .claude-plugin/plugin.json   no `version`, for the reason in CLAUDE.md
-  hooks/hooks.json
-  hooks/register.tsx           wiring only: event -> recorder, component -> view
-  hooks/model.ts               types, and the pure fold from entries to what is shown
-  hooks/classify.ts            pure: a Bash command -> labels, read-only or not, test outcome
-  hooks/snapshot.ts            one private git store per work tree
-  hooks/recorder.ts            attribution; the only writer of the log
-  hooks/host.ts                what the recorder needs from `$`, as a port tests can fill
-  hooks/log.ts                 append, load, expire
-  hooks/view.tsx               the three screens
+harness/
+  commands/agent-watch.md      the command's full name
+  hooks/hooks.json             names the module beside the gates
+  hooks/agent-watch/
+    register.tsx               wiring only: event -> recorder, component -> view
+    model.ts                   types, and the pure fold from entries to what is shown
+    classify.ts                pure: a Bash command -> labels, read-only or not, test outcome
+    snapshot.ts                one private git store per work tree
+    recorder.ts                attribution; the only writer of the log
+    host.ts                    what the recorder needs from `$`, as a port tests can fill
+    log.ts                     append, load, expire
+    intent.ts                  pure: the request for a task's intent, and what is taken of the reply
+    tabs.ts                    pure: the tabs inside the pane
+    view.tsx                   the three screens
   types/index.d.ts
-  tests/*.test.ts(x)
-  tests/real-git.mjs           the attribution stories again, on real git
+  tests/agent-watch/*.test.ts(x)
+  tests/agent-watch/real-git.mjs  the attribution stories again, on real git
 ```
 
 The log is the one source of truth: an append-only list of entries (`agent`, `prompt`, `action`, `change`, `answer`, `gap`). Everything shown is a pure fold over it. `$.state` holds only what the interface needs (a revision number to redraw on, the selected screen, which groups are open).

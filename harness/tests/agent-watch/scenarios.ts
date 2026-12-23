@@ -1,5 +1,5 @@
-import type { FileView, Watch } from '../hooks/model'
-import { MAIN, changesOf } from '../hooks/model'
+import type { FileView, Watch } from '../../hooks/agent-watch/model'
+import { MAIN, changesOf } from '../../hooks/agent-watch/model'
 
 export type Ending = { output?: string; isReadOnly?: boolean; backgroundTask?: string; exitCode?: number }
 
