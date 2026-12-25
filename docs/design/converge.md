@@ -28,6 +28,10 @@ The first two were pasted into the session that designed this; their links were 
 - **A missing `verify` skill is reported, not required.** Without one, each run works out again how to use the app. Making one takes time and only the user can start it, so a small change must not wait for it.
 - **A time limit for slow commands.** An agent ran ProtoPick's full mutation test for hours without asking, by the user's account; the project guide asked for that command. Narrowed to the changed code, it took 53 seconds. The rule is in the global rules, since that run was not under `converge`. It is prose, so the project's own command should be narrow by default too.
 - **"What the user cannot keep track of" holds three rules.** Old and new rules were compared on four small tasks, one run each. Naming what stays behind made a difference: the old rules left a git hook in one clone, with no setup step and no word on removing it. The time limit made none there, and stays because of the run above. Deciding what is easy to change was not tested; it is the user's principle. Two rules were dropped: rereading known issues, which happened without a rule, and using the result the way a user would, which the agent did not follow in either code task and which `converge` asks for anyway.
+- **An agent's own decision is no defence for a bug.** In two projects the worst bug came from a decision that the agent had added itself and that the reviewers then took as given: a booking moved to a mistyped past year could never be changed again, and ProtoPick dropped a full-width space at the edge of a text. So the requirements stage reads each such decision together with the other rules before handing over, the spec marks a decision as the user's only when they made it, and `interrogate` is told which ones to attack.
+- **What the user must see goes in the message that ends a turn.** Claude Code keeps only a summary of text written between tool calls. Two test runs wrote the notice there and logged "user told", and the user never saw it. Rewording the notice did not help; moving it did, in two of two runs.
+- **"n of m" counts only what no sentence of the spec decides.** ProtoPick's report said 4 of 4, because the spec did not name what triggered three of them. It did say what had to happen, so those were mistakes in the build.
+- **The goal is restated by the model, not by handing over `/pstack:in-your-own-words`.** Only the user can start that skill, and in three of three tests nobody mentioned it. Restating it directly saves the user a command.
 
 ## Trials (2026-12-25)
 
@@ -36,10 +40,13 @@ The first two were pasted into the session that designed this; their links were 
 | ProtoPick I44, a fix of a rare issue, under earlier rules | Stopped in round 1: root cause seen twice. Fix dropped. |
 | ProtoPick, comparing two versions, under a longer draft of these rules | Converged: 4, 3 and 1 Important findings in three rounds of `/code-review`, then none from `interrogate`. The last one was lowered. |
 | A small command-line tool, with the `converge` skill itself | Converged in about 9 minutes with no question to the user. Both Important findings were lowered as rare. |
+| ProtoPick, editing a text in the page (§13), with the released skill | Converged in about 1 h 45 min: 3, 0, 1 and 0 Important findings. `interrogate` found one that two rounds of `/code-review` had missed. |
+| Three small projects, played by reviewers (`interrogate` on this harness) | Two converged, in 13 and 17 minutes; the third was stopped at the reviewers' time limit. Seven findings; six led to the decisions above and to fixes in `git_gate`. |
+
+One finding was left as it is by the user's choice: in a main session on Fable, `agent_model_gate` refuses `osyuu-harness:opus-5-5` because it names no model, and following its advice gives the newest Opus.
 
 ## Not tested yet
 
-- `converge` itself through a round of fixes; the ProtoPick run followed a separate document.
 - A heartbeat that wakes a stalled session: neither trial stalled.
 - The limit of three rounds.
 - An overnight run.
@@ -50,6 +57,7 @@ The first two were pasted into the session that designed this; their links were 
 
   | Date | Feature | n of m |
   |---|---|---|
+  | 2026-12-25 | ProtoPick, editing a text in the page | 1 of 4 (reported as 4 of 4 under the older wording) |
 
 - **Projects**: try them with threads on the user's own machine first. A cloud thread does not read the repo's hooks or this harness, and needs the Claude GitHub App on each repo. Do not give it access to this repo while a push to `main` reaches every machine.
 - A `verify` skill for each app, made with `/pstack:create-verification-skill`.
