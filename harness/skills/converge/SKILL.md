@@ -54,7 +54,6 @@ The user may be asleep. Nothing here may wait in silence.
 - **No `verify` skill** (`verify-<app>` among the project's skills) in a project with a screen or a service: say so once, before building, and give the user `/pstack:create-verification-skill`, which only they can start and which is needed once per project. Go on without waiting for an answer, and repeat it in the report.
 - **Heartbeat**: schedule a recurring prompt in this session, every 30 minutes, in plain words: read the log; when work is under way, do nothing; when it stalled, go on from the log; when it converged or stopped, cancel the heartbeat.
 - **Blocked by a hook, a permission or an error**: change what the message asks for, such as a commit subject. Do not get a denied action done another way. When the same block comes back, log it and go on with work that does not need it.
-- **A command that may take over 10 minutes**, such as a full mutation run: estimate it first from a small part. Narrow it to what the change touches, and give the whole command a time limit. When it cannot be narrowed, skip it and report it for the user to decide, also when a project guide asks for it.
 - **A question that has to wait for the user** (see End): log it with a recommendation, finish what does not depend on the answer, then stop.
 - **When it converges, or nothing is left that can go on**, write the state in the log and send the user a push notification when that tool exists.
 
