@@ -45,6 +45,11 @@ The first two were pasted into the session that designed this; their links were 
 
 ## Open
 
+- **Does the edge case step work?** Tried on one feature only, the one its examples come from. Each `converge` report gives "n of m" Important findings whose state the spec should have named. Few: shift left works. More than half on a feature: change the method, starting from `.out-of-scope/failure-table.md`. Add each feature's numbers here:
+
+  | Date | Feature | n of m |
+  |---|---|---|
+
 - **Projects**: try them with threads on the user's own machine first. A cloud thread does not read the repo's hooks or this harness, and needs the Claude GitHub App on each repo. Do not give it access to this repo while a push to `main` reaches every machine.
 - A `verify` skill for each app, made with `/pstack:create-verification-skill`.
 - A first low-risk routine, such as a weekly check for outdated docs.

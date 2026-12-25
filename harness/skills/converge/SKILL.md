@@ -62,4 +62,4 @@ When another session planned this work, send it the questions and the result wit
 
 Keep a log in an untracked file beside the spec, so the state survives `/clear`: each round's range, Important findings reported and reproduced, ratings lowered and why, and root causes.
 
-Report whether it converged, the commits, each finding that a reviewer rated Important and you lowered, with the reason, what else was logged, what no run covered, what `interrogate` found that `/code-review` had missed, and how many Important findings came from a state that the spec should have named and did not.
+Report whether it converged, the commits, each finding that a reviewer rated Important and you lowered, with the reason, what else was logged, what no run covered, what `interrogate` found that `/code-review` had missed, and how many of the Important findings came from a state that the spec should have named and did not, as "n of m" with each state. When that is more than half, tell the user that the edge case step of the requirements stage did not work here, and to bring this report to a session in the `osyuu/skills` repo, to change the method.
