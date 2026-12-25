@@ -36,6 +36,8 @@ All three hold:
 
 A security hole that the change adds and an attacker can trigger is Important however rare. The project's `REVIEW.md` may refine this. Rate each finding yourself by these three, also one that the reviewer called minor: reviewers often underrate a bug that undoes what the user just did. Lower a rating only with a reason in the log.
 
+A case that the spec says is not handled is not a finding, unless it is such a security hole.
+
 Reproduce an Important finding before fixing it. Log everything else in the project's known issues, one line each, and mark a rare one with a severe effect `rare but severe`, for the user to read before a release. Small findings never run out: do not fix them here or loop on them.
 
 ## End
