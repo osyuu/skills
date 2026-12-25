@@ -85,6 +85,9 @@ TYPES = "feat|fix|refactor|test|docs|chore|ci|perf|build"
 SUBJECT = re.compile(rf"^(?:{TYPES})(?:\([^()\s]+\))?: \S")
 BANG = re.compile(r"^\w+(?:\([^()]*\))?!:")
 GIT_GENERATED = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
+QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'", re.S)
+# With --squash git writes the subject itself and puts the -m text in the body.
+SQUASH = re.compile(r"\s--squash(?=[=\s])")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\s*\2\b", re.S)
 MESSAGE = re.compile(
     r"\s(?:-[a-zA-Z]*m|--message)(?:=|\s*)"
@@ -99,11 +102,17 @@ def first_line(text: str) -> str:
 
 def subject(args: str) -> str | None:
     """字面看得到的 commit subject；看不到就回 None。"""
+    if SQUASH.search(QUOTED.sub('""', args)):
+        return None
     m = MESSAGE.search(args)
     if m:
         text = next(g for g in m.groups() if g is not None)
         if not text.lstrip().startswith("$("):
-            return None if "$" in text else first_line(text)
+            if "$" in text:
+                return None
+            if m.group(1) is not None:
+                text = re.sub(r'\\(["\\`])', r"\1", text)
+            return first_line(text)
     if m or re.search(r"\s(?:-F|--file)(?:=|\s+)-(?=\s|$)", args):
         h = HEREDOC.search(args)
         if h:
@@ -200,7 +209,8 @@ def format_problem(s: str, pattern: bytes | None) -> str | None:
     if not SUBJECT.match(s):
         return (
             f"commit message '{s}' is not Conventional Commits. Rewrite the subject as `<type>(<scope>): <subject>` "
-            f"with type one of {TYPES.replace('|', ' | ')}, scope optional, one space after the colon, then commit again."
+            f"with type one of {TYPES.replace('|', ' | ')}, scope optional, one space after the colon, then commit again. "
+            f"If the user or this repo's guide wants another format, tell the user that `/osyuu-harness:project-harness` can set it for this repo."
         )
     return None
 
