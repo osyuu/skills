@@ -20,6 +20,16 @@ When either one's instructions are not in this conversation, give the user that 
 
 Starting this asks for commits on a feature branch. It never covers a push, a merge or a tag.
 
+## Start
+
+Text that you write between tool calls may never be shown to the user. What they must see goes in the message that ends a turn, in full, also when you wrote it before.
+
+Look for a `verify-<app>` skill in the project (`.claude/skills/`). The message that ends your first turn, with the first build agent or review running in the background, holds:
+
+- the goal in one line, and what you started;
+- when the project has a screen or a service and no such skill: that it has no `verify` skill, that `/pstack:create-verification-skill` makes one, which only the user can start and which is needed once per project, and that you go on without it. Repeat it in the report;
+- any open question that matters, with its options.
+
 ## Tools
 
 - **Build** with pstack's `poteto-mode`. Before each review, run the project's gate and use the change the way a user would, through the project's `verify` skill when it has one.
@@ -36,7 +46,7 @@ All three hold:
 
 A security hole that the change adds and an attacker can trigger is Important however rare. The project's `REVIEW.md` may refine this. Rate each finding yourself by these three, also one that the reviewer called minor: reviewers often underrate a bug that undoes what the user just did. Lower a rating only with a reason in the log.
 
-A case that the spec says is not handled is not a finding, unless it is such a security hole.
+A case that the user decided not to handle is not a finding, unless it is such a security hole. A decision that the agent made, in the spec or in the log, is no such defence: when its result meets all three, it is Important. Tell `interrogate` which decisions are the agent's, as claims to break and not as intent.
 
 Reproduce an Important finding before fixing it. Log everything else in the project's known issues, one line each, and mark a rare one with a severe effect `rare but severe`, for the user to read before a release. Small findings never run out: do not fix them here or loop on them.
 
@@ -51,7 +61,6 @@ Reproduce an Important finding before fixing it. Log everything else in the proj
 The user may be asleep. Nothing here may wait in silence.
 
 - **Before building**, settle what would stop the run later: ask the open questions that matter, and run the gate and start the app once, so that a permission or a hook shows itself while the user is still there.
-- **No `verify` skill** (`verify-<app>` among the project's skills) in a project with a screen or a service: say so once, before building, and give the user `/pstack:create-verification-skill`, which only they can start and which is needed once per project. Go on without waiting for an answer, and repeat it in the report.
 - **Heartbeat**: schedule a recurring prompt in this session, every 30 minutes, in plain words: read the log; when work is under way, do nothing; when it stalled, go on from the log; when it converged or stopped, cancel the heartbeat.
 - **Blocked by a hook, a permission or an error**: change what the message asks for, such as a commit subject. Do not get a denied action done another way. When the same block comes back, log it and go on with work that does not need it.
 - **A question that has to wait for the user** (see End): log it with a recommendation, finish what does not depend on the answer, then stop.
@@ -61,4 +70,4 @@ When another session planned this work, send it the questions and the result wit
 
 Keep a log in an untracked file beside the spec, so the state survives `/clear`: each round's range, Important findings reported and reproduced, ratings lowered and why, and root causes.
 
-Report whether it converged, the commits, each finding that a reviewer rated Important and you lowered, with the reason, what else was logged, what no run covered, what `interrogate` found that `/code-review` had missed, and how many of the Important findings came from a state that the spec should have named and did not, as "n of m" with each state. When that is more than half, tell the user that the edge case step of the requirements stage did not work here, and to bring this report to a session in the `osyuu/skills` repo, to change the method.
+Report whether it converged, the commits, each finding that a reviewer rated Important and you lowered, with the reason, what else was logged, what no run covered, what `interrogate` found that `/code-review` had missed, and how many of the Important findings no sentence of the spec decides, as "n of m" with each state. A bug that breaks a written sentence is a mistake in the build and does not count in n, also when the spec did not name what triggers it. When that is more than half, tell the user that the edge case step of the requirements stage did not work here, and to bring this report to a session in the `osyuu/skills` repo, to change the method.
