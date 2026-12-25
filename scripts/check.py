@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-GUIDES = ("README.md", "CLAUDE.md", "GLOSSARY.md", "bootstrap/README.md")
+GUIDES = ("README.md", "README.ja.md", "README.zh-TW.md", "CLAUDE.md", "GLOSSARY.md", "bootstrap/README.md")
 DIRS = ("docs", "bootstrap", "harness", "scripts", ".claude-plugin", ".out-of-scope")
 REPO_PATH = rf"(?<![\w/.~}}-])((?:\.\.?/)*(?:{'|'.join(map(re.escape, DIRS))})/[\w./-]*\w)"
 LINK = r"\]\((?![a-z]+:|#)([^)#\s]+)"

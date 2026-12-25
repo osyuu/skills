@@ -1,69 +1,75 @@
 # skills
 
-Osyuu 的個人 Claude Code skill marketplace。
+English | [日本語](README.ja.md) | [繁體中文](README.zh-TW.md)
 
-方法論來自兩個上游：需求訪談走 [`mattpocock-skills`](https://github.com/mattpocock/skills) 的 `grilling`，
-結論寫回專案的規格文件；實作走 [`pstack`](https://github.com/cursor/plugins/tree/main/pstack) 的 `poteto-mode`，
-交付前用它的 `interrogate` 對照規格審查。分工寫在 `harness/global-rules.md` 的 Workflow 一節。
-**這個 marketplace 只放上游沒有、或有但需要按自己專案改的東西。**
+Osyuu's personal Claude Code skill marketplace.
 
-## 安裝
+The method comes from two upstreams. Requirements interviews use `grilling` from [`mattpocock-skills`](https://github.com/mattpocock/skills), and the conclusions go into the project's spec. Implementation uses `poteto-mode` from [`pstack`](https://github.com/cursor/plugins/tree/main/pstack); each round is reviewed with the built-in `/code-review`, and pstack's `interrogate` checks the result against the spec at the end. The `converge` skill strings them into one loop. The Workflow section of `harness/global-rules.md` says which does what.
+**This marketplace holds only what the upstreams lack, or what has to be adapted to one's own projects.**
+
+## Install
 
 ```sh
-git clone https://github.com/osyuu/skills <任意路徑>
-sh <任意路徑>/bootstrap/install.sh
+git clone https://github.com/osyuu/skills <any path>
+sh <any path>/bootstrap/install.sh
 ```
 
-plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝缺的、更新已裝的，
-並列出清單外多出來的。`osyuu-harness` 把 `mattpocock-skills` 與 `ui-ux-pro-max` 宣告成依賴，只裝它也會帶進來。細節見 [`bootstrap/README.md`](./bootstrap/README.md)。
+There is one list of plugins: `PLUGINS` in `bootstrap/install.sh`. The script installs the missing ones, updates the installed ones and lists any that are not on the list. `osyuu-harness` declares `mattpocock-skills` and `ui-ux-pro-max` as dependencies, so installing it alone brings them in too. Details are in [`bootstrap/README.md`](./bootstrap/README.md) (Traditional Chinese).
 
-## Hooks（`osyuu-harness`）
-
-| | |
-|---|---|
-| `git_gate` | commit message 不符 Conventional Commits 就擋下並說明改法；repo 設了 `git config --local osyuu.commitPattern` 時改成 subject 要符合那個 regex（regex 寫壞或不是 UTF-8 也擋）；看不出 commit 落在哪個 repo 時，符合 Conventional Commits 或任一可能 repo 的 regex 就放行。其餘 git 一律放行，包括強制 push 與 `reset --hard`，原因見 [`git-gate-destructive-actions.md`](./.out-of-scope/git-gate-destructive-actions.md) |
-| `agent_model_gate` | sub-agent 不跑 Fable：明確指定、或主對話是 Fable 時沒指定 model／開 fork，都擋下並說明改法 |
-| `session_context` | session 開始時注入全域規範（`harness/global-rules.md`） |
-
-hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
-
-## 按檔案載入的規則（`harness/rules/`）
+## Hooks (`osyuu-harness`)
 
 | | |
 |---|---|
-| `ui-layout.md` | UI 排版先用排版元件，再用錨點等相對關係，最後才用寫死的座標。只在 Claude 讀寫 UI 檔案時載入，由 `install.sh` 連到 `~/.claude/rules/` |
+| `git_gate` | Refuses a commit message that does not follow Conventional Commits and says how to fix it. When the repo sets `git config --local osyuu.commitPattern`, the subject must match that regex instead (a broken or non-UTF-8 regex is refused too). When it cannot tell which repo a commit lands in, it accepts a message that follows Conventional Commits or matches the regex of any possible repo. It lets all other git through, force pushes and `reset --hard` included; [`git-gate-destructive-actions.md`](./.out-of-scope/git-gate-destructive-actions.md) says why |
+| `agent_model_gate` | Sub-agents never run Fable: refuses one that names it, and one that names no model or is a fork while the main conversation runs Fable, and says how to fix it |
+| `session_context` | Injects the global rules (`harness/global-rules.md`) when a session starts |
 
-## Skills（`osyuu-harness`）
+A hook is a gate, never a judge. [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md) draws the line.
 
-| | |
-|---|---|
-| `project-harness` | 維護每個 repo 的個人 `CLAUDE.local.md`：從 repo 檔案整理 Facts（驗證步驟、架構邊界）、提出與團隊慣例不同之處（Overrides）、記錄附證據的 Lessons。每一段都先給你看 diff，核准才寫；Notes 是你手寫的，從不動。只能手動叫用：`/project-harness`、`/project-harness lesson` |
-
-退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
-
-## 看 agent 改了什麼（`osyuu-harness:agent-watch`）
-
-`/osyuu-harness:agent-watch` 開一個面板，像 IDE 看 git 一樣：每個任務一句意圖，下面是它改的檔案，點檔案看 diff。agent 正在工作時打短名 `/agent-watch`，會立刻打開，不用排隊。只看不擋，也不回報給模型。
-
-- 意圖由 Haiku 看 diff 寫，標「AI」；面板開著才會寫，機密檔的內容不會送出。
-- 分不出是誰改的就列「不確定是誰改的」，不猜。已知看不出來的情況寫在設計文件，最常見的是：只有一個 agent 的指令在跑時，你自己改的檔案會算到它頭上。
-- 紀錄放在 plugin 自己的資料夾，7 天後刪除；機密檔、二進位檔、超過 1 MB 的檔案只記錄有改動。
-- 跟著 `osyuu-harness` 一起裝，沒有另外的開關。
-- 測試：`claude plugin test harness`，以及對真的 git 跑同一組情境的 `node --test harness/tests/agent-watch/real-git.mjs`。
-
-## 設計文件（`docs/design/`）
+## Rules loaded by file (`harness/rules/`)
 
 | | |
 |---|---|
-| `rules-inventory.md` | `global-rules.md` 每一條規則的分類：為什麼存在（World／Patch／Binding）、該放哪一層。Patch 是在糾正模型壞習慣的規則，換模型後可能就不需要了 |
-| `rules-ab-eval.md` | **暫停中，沒有實作。** 量測工具：同一組設好陷阱的題目，用兩版 global rules 各跑幾次，評分後並列比較，用來判斷某條 Patch 規則還有沒有作用。對象是 global rules，不是專案級 harness。**新模型發布時**，或對某條規則拿不定主意時，再拿出來補完 spec 並實作 |
-| `project-harness.md` | `project-harness` skill 的規格 |
-| `agent-watch.md` | `agent-watch` 的規格與設計 |
-| `git-gate-autonomy.md` | `git_gate` 為什麼不再攔危險的 git 動作：`ask` 會讓沒人看管的 loop 停住，auto mode 已有對應規則。附紀錄重跑與實測結果 |
-| `shift-left.md` | 把找錯的時機往前移：同類錯誤第二次出現就建議 `/pstack:correct`，把它變成檢查。失敗情境表用過去的 bug 回放後沒有採用，數據在 `shift-left-replay.md` |
-| `paper-2609-patterns.md` | 對照論文 arXiv 2609.00006 的 harness 設計模式，逐項決定 osyuu-harness 要不要採用：先篩掉 Claude Code 原生已有的，其餘記下結論與重新考慮的條件。另記兩件當時順帶發現的事與後續結論：`AGENTS.md` 被 `CLAUDE.local.md` 擠掉、bypass 模式下 hook 回 `ask` 的行為 |
+| `ui-layout.md` | Lay out UI with layout components first, then with relations such as anchors, and with hard-coded coordinates only as a last resort. Loaded only when Claude reads or writes UI files; `install.sh` links it into `~/.claude/rules/` |
 
-## 用之前
+## Skills (`osyuu-harness`)
 
-更新會自己發生：`install.sh` 替第三方 marketplace 開了 `autoUpdate`，互動 session 送出第一則訊息後十分鐘內拉新版；要立刻更新就重跑 `install.sh`。而 skill 全文是在被叫用的
-那一刻抓進對話的，所以更新後要開新 session 或重新叫一次才會生效。
+| | |
+|---|---|
+| `project-harness` | Maintains each repo's personal `CLAUDE.local.md`: gathers Facts from the repo's files (verification steps, architecture boundaries), proposes where you differ from the team's conventions (Overrides), and records Lessons with evidence. It shows a diff of each section and writes only what you approve; Notes are your own and never touched. Started only by you: `/project-harness`, `/project-harness lesson` |
+| `converge` | Builds what a spec says, then reviews and fixes until no Important bug is left. It states what counts as Important, when the work has converged and when to stop and ask. It only connects the upstream skills and does not copy their methods. Left alone, it resumes on a heartbeat, and logs and reports what blocks it. Started only by you, with all three typed together: `/osyuu-harness:converge /pstack:poteto-mode /pstack:interrogate <spec>` |
+
+Retired skills are deleted; the commit that deleted each one names its replacement.
+
+## Agents (`osyuu-harness`)
+
+| | |
+|---|---|
+| `opus-5-5` | Pinned to Claude Opus 5.5, since the `opus` alias follows the newest version. By default `interrogate` uses two of them and one Sonnet. To override that on one machine, write an `interrogate reviewers` line in its `~/.claude/rules/pstack-models.md`; delete the line to return to the default |
+
+## See what agents change (`osyuu-harness:agent-watch`)
+
+`/osyuu-harness:agent-watch` opens a pane that works like the git view of an IDE: one sentence of intent per task, the files it changed below, and a diff when you click a file. While an agent works, the short name `/agent-watch` opens it at once, without queueing. It only shows; it blocks nothing and tells the model nothing.
+
+- Haiku writes the intent from the diff, marked "AI", and only while the pane is open. The content of secret files is never sent.
+- A change whose author is unclear is listed as such, never guessed. The design document lists the known blind spots. The most common one: while a command of a single agent runs, files that you change yourself are counted as its own.
+- Records stay in the plugin's own folder and are deleted after 7 days. For secret files, binaries and files over 1 MB, only the fact that they changed is recorded.
+- It comes with `osyuu-harness` and has no switch of its own.
+- Tests: `claude plugin test harness`, and `node --test harness/tests/agent-watch/real-git.mjs`, which runs the same scenarios against real git.
+
+## Design documents (`docs/design/`)
+
+| | |
+|---|---|
+| `rules-inventory.md` | Classifies every rule in `global-rules.md`: why it exists (World / Patch / Binding) and which layer it belongs in. A Patch corrects a bad habit of the model and may be unnecessary after a model change |
+| `rules-ab-eval.md` | **On hold, not implemented.** A measuring tool: run the same set of trap tasks several times under two versions of the global rules, score them and compare, to tell whether a Patch rule still has an effect. It covers the global rules, not a project's harness. Take it up again **when a new model is released** or when unsure about a rule |
+| `converge.md` | Where the `converge` skill comes from: its sources, the reason for each decision, the trials, and what is not tested yet. Read it before changing the workflow |
+| `project-harness.md` | Spec of the `project-harness` skill |
+| `agent-watch.md` | Spec and design of `agent-watch` |
+| `git-gate-autonomy.md` | Why `git_gate` no longer stops dangerous git actions: an `ask` halts an unattended loop, and auto mode already has such rules. With a replay of past records and test results |
+| `shift-left.md` | Finding mistakes earlier: when a kind of mistake appears for the second time, suggest `/pstack:correct` to turn it into a check. A table of failure cases was replayed on past bugs and not adopted; the data is in `shift-left-replay.md` |
+| `paper-2609-patterns.md` | Goes through the harness design patterns of arXiv 2609.00006 and decides on each for osyuu-harness: drops what Claude Code already has, and records the conclusion and the conditions to reconsider for the rest. Also records two things found along the way: `CLAUDE.local.md` displacing `AGENTS.md`, and what a hook's `ask` does in bypass mode |
+
+## Before you use it
+
+Updates arrive by themselves: `install.sh` turns on `autoUpdate` for third-party marketplaces, which pulls the new version within ten minutes of the first message in an interactive session. To update at once, rerun `install.sh`. A skill's full text is taken into the conversation when it is invoked, so an update takes effect only in a new session or when the skill is invoked again.
