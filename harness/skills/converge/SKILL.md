@@ -49,6 +49,7 @@ Reproduce an Important finding before fixing it. Log everything else in the proj
 The user may be asleep. Nothing here may wait in silence.
 
 - **Before building**, settle what would stop the run later: ask the open questions that matter, and run the gate and start the app once, so that a permission or a hook shows itself while the user is still there.
+- **No `verify` skill** (`verify-<app>` among the project's skills) in a project with a screen or a service: say so once, before building, and give the user `/pstack:create-verification-skill`, which only they can start and which is needed once per project. Go on without waiting for an answer, and repeat it in the report.
 - **Heartbeat**: schedule a recurring prompt in this session, every 30 minutes, in plain words: read the log; when work is under way, do nothing; when it stalled, go on from the log; when it converged or stopped, cancel the heartbeat.
 - **Blocked by a hook, a permission or an error**: change what the message asks for, such as a commit subject. Do not get a denied action done another way. When the same block comes back, log it and go on with work that does not need it.
 - **A command that may take over 10 minutes**, such as a full mutation run: estimate it first from a small part. Narrow it to what the change touches, and give the whole command a time limit. When it cannot be narrowed, skip it and report it for the user to decide, also when a project guide asks for it.

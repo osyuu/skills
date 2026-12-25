@@ -24,6 +24,7 @@ The first two were pasted into the session that designed this; their links were 
 - **A skill, not a rule or a Workflow script.** The global rules load in every session, and this is needed only while building. A Workflow script would enforce the round limit, but it cannot ask the user halfway, and its prompts would copy the upstream method. Reconsider it when an agent goes past the limit or reports convergence without a clean review.
 - **Reviewers: two on Opus 5.5, one on Sonnet 5.6.** The user finds Opus 5.6 costly and prone to wander. One blind run each on a version with four known bugs: Opus 5.5 found about 2.5 with 106k tokens, Opus 5.6 found 3 with 173k, and each found one that the other missed. Neither wandered. One run each is a hint, not a measurement.
 - **Heartbeat.** It helps when a session stops early or waits for work that never reports. It does not help while a confirmation box is open, so `converge` runs the gate and the app once before building.
+- **A missing `verify` skill is reported, not required.** Without one, each run works out again how to use the app. Making one takes time and only the user can start it, so a small change must not wait for it.
 - **A time limit for slow commands.** An agent ran ProtoPick's full mutation test for hours without asking, by the user's account; the project guide asked for that command. Narrowed to the changed code, it took 53 seconds. The rule is prose, so the project's own command should be narrow by default too.
 
 ## Trials (2026-12-25)
