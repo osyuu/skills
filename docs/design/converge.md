@@ -26,7 +26,8 @@ The first two were pasted into the session that designed this; their links were 
 - **Heartbeat.** It helps when a session stops early or waits for work that never reports. It does not help while a confirmation box is open, so `converge` runs the gate and the app once before building.
 - **Edge cases are settled with the requirements.** Neither `grilling` nor pstack's `tdd` asks for them: `tdd` is for bug fixes and keeps a test to the one bug. So they first came up in review, round after round. The agent settles the obvious ones and asks about the real choices in one question; a case ruled out there is not raised again. A similar rule had been rejected before: `.out-of-scope/failure-table.md` says why it came back and how to check it. A full checklist in `converge` was rejected: it would bring back the endless small findings.
 - **A missing `verify` skill is reported, not required.** Without one, each run works out again how to use the app. Making one takes time and only the user can start it, so a small change must not wait for it.
-- **A time limit for slow commands.** An agent ran ProtoPick's full mutation test for hours without asking, by the user's account; the project guide asked for that command. Narrowed to the changed code, it took 53 seconds. The rule is prose, so the project's own command should be narrow by default too.
+- **A time limit for slow commands.** An agent ran ProtoPick's full mutation test for hours without asking, by the user's account; the project guide asked for that command. Narrowed to the changed code, it took 53 seconds. The rule is in the global rules, since that run was not under `converge`. It is prose, so the project's own command should be narrow by default too.
+- **"What the user cannot keep track of" holds three rules.** Old and new rules were compared on four small tasks, one run each. Naming what stays behind made a difference: the old rules left a git hook in one clone, with no setup step and no word on removing it. The time limit made none there, and stays because of the run above. Deciding what is easy to change was not tested; it is the user's principle. Two rules were dropped: rereading known issues, which happened without a rule, and using the result the way a user would, which the agent did not follow in either code task and which `converge` asks for anyway.
 
 ## Trials (2026-12-25)
 
@@ -52,4 +53,4 @@ The first two were pasted into the session that designed this; their links were 
 
 - **Projects**: try them with threads on the user's own machine first. A cloud thread does not read the repo's hooks or this harness, and needs the Claude GitHub App on each repo. Do not give it access to this repo while a push to `main` reaches every machine.
 - A `verify` skill for each app, made with `/pstack:create-verification-skill`.
-- A first low-risk routine, such as a weekly check for outdated docs.
+- **Scheduled routines**: not now. The user works alone, so a week without changes would give an empty report. Asked what to do next, an agent already puts a severe known issue first. Reconsider for a project with real users, for error logs or vulnerable dependencies.
