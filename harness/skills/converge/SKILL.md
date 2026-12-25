@@ -1,0 +1,62 @@
+---
+name: converge
+description: "Build what a spec says, then review and fix it in a loop until no important bug is left. Triggers: converge, build the spec until it converges, 依 spec 做到收斂."
+disable-model-invocation: true
+---
+
+# Converge
+
+Build what the spec says and leave the branch with no Important bug. How to split the work, test it and commit it is yours to decide.
+
+Arguments: `$ARGUMENTS`, the spec (a path, with sections or decision IDs) and any limits. Without a spec, ask for one: this skill settles no requirements.
+
+Only the user can start `poteto-mode` and `interrogate`, so all three are typed in one message:
+
+```
+/osyuu-harness:converge /pstack:poteto-mode /pstack:interrogate <spec>
+```
+
+When either one's instructions are not in this conversation, give the user that line and stop before building. Do not read them from disk or imitate them.
+
+Starting this asks for commits on a feature branch. It never covers a push, a merge or a tag.
+
+## Tools
+
+- **Build** with pstack's `poteto-mode`. Before each review, run the project's gate and use the change the way a user would, through the project's `verify` skill when it has one.
+- **Review each round** with `/code-review medium`: the whole branch first, then only what changed since.
+- **Review against the spec** with pstack's `interrogate`, once, when `/code-review` finds nothing Important. `/code-review` is not given the spec. Afterwards review only the fixes and rerun its repros.
+
+## Important
+
+All three hold:
+
+1. The change adds the bug or makes it worse.
+2. A real user would likely or occasionally hit it.
+3. It blocks a main flow, crashes, loses or corrupts work, leaves a wrong state that the user cannot undo, or puts wrong content in a deliverable.
+
+A security hole that the change adds and an attacker can trigger is Important however rare. The project's `REVIEW.md` may refine this. Rate each finding yourself by these three, also one that the reviewer called minor: reviewers often underrate a bug that undoes what the user just did. Lower a rating only with a reason in the log.
+
+Reproduce an Important finding before fixing it. Log everything else in the project's known issues, one line each, and mark a rare one with a severe effect `rare but severe`, for the user to read before a release. Small findings never run out: do not fix them here or loop on them.
+
+## End
+
+- **Converged**: the review after the last fix has no Important finding, and every repro passes.
+- **Stop and ask** when three rounds of `/code-review` have not converged, when a root cause appears a second time (propose a design change, not another patch), or when the spec leaves open a choice that matters: one that is hard to take back, touches the user's data, or changes what the product does in a way the user would want to choose.
+- **Any other gap in the spec**: choose, log the choice, and list it in the report. Do not stop for it.
+
+## Unattended
+
+The user may be asleep. Nothing here may wait in silence.
+
+- **Before building**, settle what would stop the run later: ask the open questions that matter, and run the gate and start the app once, so that a permission or a hook shows itself while the user is still there.
+- **Heartbeat**: schedule a recurring prompt in this session, every 30 minutes, in plain words: read the log; when work is under way, do nothing; when it stalled, go on from the log; when it converged or stopped, cancel the heartbeat.
+- **Blocked by a hook, a permission or an error**: change what the message asks for, such as a commit subject. Do not get a denied action done another way. When the same block comes back, log it and go on with work that does not need it.
+- **A command that may take over 10 minutes**, such as a full mutation run: estimate it first from a small part. Narrow it to what the change touches, and give the whole command a time limit. When it cannot be narrowed, skip it and report it for the user to decide, also when a project guide asks for it.
+- **A question that has to wait for the user** (see End): log it with a recommendation, finish what does not depend on the answer, then stop.
+- **When it converges, or nothing is left that can go on**, write the state in the log and send the user a push notification when that tool exists.
+
+When another session planned this work, send it the questions and the result with `SendMessage` and do not ask here too: a question asked in two places gets two answers.
+
+Keep a log in an untracked file beside the spec, so the state survives `/clear`: each round's range, Important findings reported and reproduced, ratings lowered and why, and root causes.
+
+Report whether it converged, the commits, each finding that a reviewer rated Important and you lowered, with the reason, what else was logged, what no run covered, and what `interrogate` found that `/code-review` had missed.
