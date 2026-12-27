@@ -8,9 +8,6 @@
     "description": "Osyuu's personal Claude Code skills",
     "version": "2.2.0"
   },
-  "allowCrossMarketplaceDependenciesOn": [
-    "claude-plugins-official"
-  ],
   "plugins": [
     {
       "name": "osyuu-harness",
@@ -35,7 +32,7 @@
     },
     {
       "name": "mattpocock-skills",
-      "description": "Only grilling, re-listed from mattpocock/skills for cloud sessions, so that its other skills do not start beside converge. Machines install the whole plugin from claude-plugins-official.",
+      "description": "Only grilling, re-listed from mattpocock/skills; a dependency of osyuu-harness. The other skills of the plugin, such as tdd and code-review, could start beside converge.",
       "strict": false,
       "source": {
         "source": "git-subdir",
