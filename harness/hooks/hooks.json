@@ -27,6 +27,21 @@
           {
             "type": "command",
             "command": "uv run --script \"${CLAUDE_PLUGIN_ROOT}/hooks/session_context.py\""
+          },
+          {
+            "type": "command",
+            "command": "cd / && uv run --script \"${CLAUDE_PLUGIN_ROOT}/hooks/reclaim.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd / && uv run --script \"${CLAUDE_PLUGIN_ROOT}/hooks/reclaim.py\""
           }
         ]
       }

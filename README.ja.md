@@ -23,6 +23,7 @@ plugin の一覧は `bootstrap/install.sh` の `PLUGINS` だけです。スク�
 | `git_gate` | Conventional Commits に合わない commit message を拒否し、直し方を示します。repo に `git config --local osyuu.commitPattern` が設定されていれば、代わりに subject がその regex に一致する必要があります（regex が壊れている場合や UTF-8 でない場合も拒否）。どの repo への commit か判別できないときは、Conventional Commits か、候補となるいずれかの repo の regex に合えば通します。強制 push や `reset --hard` を含め、ほかの git 操作はすべて通します。理由は [`git-gate-destructive-actions.md`](./.out-of-scope/git-gate-destructive-actions.md) にあります |
 | `agent_model_gate` | sub-agent では Fable を使いません。明示的に指定した場合と、メインの会話が Fable のときに model を指定しない場合や fork する場合に拒否し、直し方を示します |
 | `session_context` | session の開始時にグローバルルール（`harness/global-rules.md`）を注入します |
+| `reclaim` | agent の一時領域（各 session の scratchpad とバックグラウンド job の `tmp`）を合計 30 GB 以内に保ちます。session の開始時と Bash コマンドの後に、最大で 30 分に 1 回、バックグラウンドのプロセスが 100 MB 以上の項目を最後に使われたのが古い順に、確認なしで削除します。使用中のものと 2 時間以内に使われたものは残します。中身は見ないため、そこに置いた git リポジトリは push していない作業があっても削除されます。削除した項目が git worktree だった場合は、元の repo に残る登録を消します。branch は残ります。それ以外の場所にある worktree には一切触れません。ログは `~/.cache/osyuu-harness/reclaim.log`、削除対象の確認は `uv run --script harness/hooks/reclaim.py --dry-run` |
 
 hook はゲートであり、審判ではありません。境界は [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md) にあります。
 
@@ -67,6 +68,7 @@ hook はゲートであり、審判ではありません。境界は [`.out-of-s
 | `project-harness.md` | `project-harness` skill の仕様 |
 | `agent-watch.md` | `agent-watch` の仕様と設計 |
 | `git-gate-autonomy.md` | `git_gate` が危険な git 操作を止めなくなった理由です。`ask` は無人のループを止めてしまい、auto mode にはすでに同様のルールがあります。過去の記録の再実行と実測結果付き |
+| `disk-reclaim.md` | `reclaim` hook の仕様です。削除してよいもの、必ず残すもの、採用しなかった案をまとめています |
 | `shift-left.md` | 間違いをより早く見つけるための設計です。同じ種類の間違いが 2 回目に現れたら `/pstack:correct` を提案し、チェックに変えます。失敗ケースの表は過去のバグで試したうえで採用しませんでした。データは `shift-left-replay.md` にあります |
 | `paper-2609-patterns.md` | 論文 arXiv 2609.00006 の harness 設計パターンを 1 つずつ検討し、osyuu-harness に採用するかを決めます。Claude Code にすでにあるものを除き、残りは結論と再検討の条件を記録します。その過程で見つけた 2 点とその後の結論も記録しています：`CLAUDE.local.md` があると `AGENTS.md` が読み込まれなくなること、bypass モードで hook が `ask` を返したときの動作 |
 

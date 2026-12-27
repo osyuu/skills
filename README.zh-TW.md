@@ -26,6 +26,7 @@ plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝�
 | `git_gate` | commit message 不符 Conventional Commits 就擋下並說明改法；repo 設了 `git config --local osyuu.commitPattern` 時改成 subject 要符合那個 regex（regex 寫壞或不是 UTF-8 也擋）；看不出 commit 落在哪個 repo 時，符合 Conventional Commits 或任一可能 repo 的 regex 就放行。其餘 git 一律放行，包括強制 push 與 `reset --hard`，原因見 [`git-gate-destructive-actions.md`](./.out-of-scope/git-gate-destructive-actions.md) |
 | `agent_model_gate` | sub-agent 不跑 Fable：明確指定、或主對話是 Fable 時沒指定 model／開 fork，都擋下並說明改法 |
 | `session_context` | session 開始時注入全域規範（`harness/global-rules.md`） |
+| `reclaim` | 讓 agent 的暫存區（每個 session 的 scratchpad、背景 job 的 `tmp`）合計不超過 30 GB。session 開始時與 Bash 指令之後觸發，最多每 30 分鐘一次，由背景行程從最久沒用的開始刪 100 MB 以上的項目，不會先問。正在使用的、2 小時內用過的會保留；不看內容，所以放在裡面的 git repo 就算有還沒推的東西也會刪。刪掉的項目若是 git worktree，會清掉它在主 repo 的登記，branch 會留著。其他地方的 worktree 一律不動。紀錄在 `~/.cache/osyuu-harness/reclaim.log`；想先看會刪什麼：`uv run --script harness/hooks/reclaim.py --dry-run` |
 
 hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
 
@@ -70,6 +71,7 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 | `project-harness.md` | `project-harness` skill 的規格 |
 | `agent-watch.md` | `agent-watch` 的規格與設計 |
 | `git-gate-autonomy.md` | `git_gate` 為什麼不再攔危險的 git 動作：`ask` 會讓沒人看管的 loop 停住，auto mode 已有對應規則。附紀錄重跑與實測結果 |
+| `disk-reclaim.md` | `reclaim` hook 的規格：可以刪什麼、一定保留什麼，以及沒有採用的做法 |
 | `shift-left.md` | 把找錯的時機往前移：同類錯誤第二次出現就建議 `/pstack:correct`，把它變成檢查。失敗情境表用過去的 bug 回放後沒有採用，數據在 `shift-left-replay.md` |
 | `paper-2609-patterns.md` | 對照論文 arXiv 2609.00006 的 harness 設計模式，逐項決定 osyuu-harness 要不要採用：先篩掉 Claude Code 原生已有的，其餘記下結論與重新考慮的條件。另記兩件當時順帶發現的事與後續結論：`AGENTS.md` 被 `CLAUDE.local.md` 擠掉、bypass 模式下 hook 回 `ask` 的行為 |
 

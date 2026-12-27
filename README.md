@@ -23,6 +23,7 @@ There is one list of plugins: `PLUGINS` in `bootstrap/install.sh`. The script in
 | `git_gate` | Refuses a commit message that does not follow Conventional Commits and says how to fix it. When the repo sets `git config --local osyuu.commitPattern`, the subject must match that regex instead (a broken or non-UTF-8 regex is refused too). When it cannot tell which repo a commit lands in, it accepts a message that follows Conventional Commits or matches the regex of any possible repo. It lets all other git through, force pushes and `reset --hard` included; [`git-gate-destructive-actions.md`](./.out-of-scope/git-gate-destructive-actions.md) says why |
 | `agent_model_gate` | Sub-agents never run Fable: refuses one that names it, and one that names no model or is a fork while the main conversation runs Fable, and says how to fix it |
 | `session_context` | Injects the global rules (`harness/global-rules.md`) when a session starts |
+| `reclaim` | Keeps agents' temporary areas (session scratchpads and background jobs' `tmp`) under 30 GB in total. When a session starts and after Bash commands, at most once per 30 minutes, a background process deletes the least recently used items of 100 MB or more, without asking. It keeps what is in use or was used within 2 hours, and does not look at content: unpushed work in a git repository there goes too. When a deleted item was a git worktree, its registration in the main repository is cleared, and its branch stays. Worktrees anywhere else are never touched. Log: `~/.cache/osyuu-harness/reclaim.log`. Preview: `uv run --script harness/hooks/reclaim.py --dry-run` |
 
 A hook is a gate, never a judge. [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md) draws the line.
 
@@ -67,6 +68,7 @@ Retired skills are deleted; the commit that deleted each one names its replaceme
 | `project-harness.md` | Spec of the `project-harness` skill |
 | `agent-watch.md` | Spec and design of `agent-watch` |
 | `git-gate-autonomy.md` | Why `git_gate` no longer stops dangerous git actions: an `ask` halts an unattended loop, and auto mode already has such rules. With a replay of past records and test results |
+| `disk-reclaim.md` | Spec of the `reclaim` hook: what it may delete, what it always keeps, and the alternatives that were rejected |
 | `shift-left.md` | Finding mistakes earlier: when a kind of mistake appears for the second time, suggest `/pstack:correct` to turn it into a check. A table of failure cases was replayed on past bugs and not adopted; the data is in `shift-left-replay.md` |
 | `paper-2609-patterns.md` | Goes through the harness design patterns of arXiv 2609.00006 and decides on each for osyuu-harness: drops what Claude Code already has, and records the conclusion and the conditions to reconsider for the rest. Also records two things found along the way: `CLAUDE.local.md` displacing `AGENTS.md`, and what a hook's `ask` does in bypass mode |
 
