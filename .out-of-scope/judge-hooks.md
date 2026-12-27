@@ -6,6 +6,7 @@ A **judge** is a hook that uses grep, thresholds or conf to decide "is it done" 
 - **Injected rules** (the global rules at session start). Blocks nothing.
 - **A view** (agent-watch: which files each agent changed). Blocks nothing and tells the model nothing.
 - **Housekeeping** (`reclaim`: deletes the least recently used large items once agents' temporary areas exceed a size limit). Blocks nothing, tells the model nothing and does not look at the quality of code.
+- **A queue** (`heavy_commands`: two heavy build commands at a time on the machine, each ended after 10 minutes). It delays commands and ends one that runs too long, whatever the code is like. The message says that this is a time limit, not a test failure.
 
 Classifying a new hook: if passing it means changing a parameter, it is a gate; if it means rewriting code, it is a judge. A hook that asks a human is neither: it stops an unattended loop (see `git-gate-destructive-actions.md`).
 

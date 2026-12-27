@@ -62,8 +62,9 @@ plugin CLI 管），唯一的例外是第三方 marketplace 的 `autoUpdate`，�
 
 ## 新 session 驗收
 
-install.sh 驗不到 session 裡的事。harness 裝好或更新後，開新 session 照這三項看：
+install.sh 驗不到 session 裡的事。harness 裝好或更新後，開新 session 照這四項看：
 
 1. 問模型上下文裡有沒有 osyuu-harness 的全域規範。
 2. 叫它在沒設 `osyuu.commitPattern` 的 repo 跑 `git commit --dry-run -m "bad"`：要被 osyuu-harness 擋下並說明改法；`git push --force` 之類的危險動作不歸它管，不會跳確認框。
 3. 叫它用 `model: fable` 開一個 sub-agent：要被擋下並說明改法。
+4. 有裝 Xcode 的機器，叫它跑 `command -v xcodebuild; xcodebuild -version`：路徑要是 `~/.cache/osyuu-harness/bin/xcodebuild/xcodebuild`，版本照常印出。你自己的終端機裡則仍是 `/usr/bin/xcodebuild`。

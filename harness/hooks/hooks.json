@@ -30,6 +30,10 @@
           },
           {
             "type": "command",
+            "command": "cd / && uv run --script \"${CLAUDE_PLUGIN_ROOT}/hooks/heavy_commands.py\""
+          },
+          {
+            "type": "command",
             "command": "cd / && uv run --script \"${CLAUDE_PLUGIN_ROOT}/hooks/reclaim.py\""
           }
         ]
