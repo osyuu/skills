@@ -22,9 +22,10 @@ DRY=""
 # 「裝了但沒驗」或「驗了但沒裝」——兩種都不出聲。
 # osyuu-harness 把 mattpocock-skills 與 ui-ux-pro-max 宣告成依賴，裝它就會帶進來；
 # 這裡照列，第 2 段才會替它們 update、第 6 段才驗得到。
-# pstack 承載實作流程（poteto-mode），mattpocock-skills 只負責需求訪談（grilling）。
+# pstack 承載實作流程（poteto-mode），mattpocock-skills 只負責需求訪談，
+# osyuu 收錄的那份只含 grilling。
 PLUGINS="osyuu-harness@osyuu
-mattpocock-skills@claude-plugins-official
+mattpocock-skills@osyuu
 pstack@cursor-plugins
 ui-ux-pro-max@osyuu
 vgv-ai-flutter-plugin@very-good-claude-code-marketplace"
@@ -85,6 +86,11 @@ if claude plugin list 2>/dev/null | grep -qF "ui-ux-pro-max@ui-ux-pro-max-skill"
     echo "  移除舊來源 ui-ux-pro-max@ui-ux-pro-max-skill（改由 osyuu 提供）"
     run claude plugin uninstall ui-ux-pro-max@ui-ux-pro-max-skill >/dev/null 2>&1
     run claude plugin marketplace remove ui-ux-pro-max-skill >/dev/null 2>&1
+fi
+# mattpocock-skills 同理：官方 marketplace 的是整套，osyuu 的只有 grilling。那個 marketplace 是內建的，不移除。
+if claude plugin list 2>/dev/null | grep -qF "mattpocock-skills@claude-plugins-official"; then
+    echo "  移除舊來源 mattpocock-skills@claude-plugins-official（改由 osyuu 提供，只含 grilling）"
+    run claude plugin uninstall mattpocock-skills@claude-plugins-official >/dev/null 2>&1
 fi
 for p in ${PLUGINS}; do
     printf '  %s ... ' "${p}"
