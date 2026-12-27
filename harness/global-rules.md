@@ -22,6 +22,8 @@ Applies to every project. Project-specific architecture and conventions go in th
 The user runs several sessions and reads reports, not every diff. Cover for that, in every task:
 - **Decide what is easy to change, and say so in the report.** Ask only about what is hard to take back, touches the user's data, or changes what the product does in a way they would want to choose.
 - **Name whatever stays behind**: a hook, dependency, CI job, scheduled task, background process or machine setting that you add. Say in one line what it does, when it runs and how to remove it. When each clone has to install it, add the step to the setup section of the project's README.
+- **Put in the scratchpad or a job's `tmp` only what may disappear at any time**: the harness deletes large items (100 MB and up) there without asking, git repositories included. Deliverables, backups, logs that a document cites and uncommitted or unpushed work belong elsewhere from the start.
+- **Decide where a worktree goes when creating it**: a throwaway one (review, test run) in the scratchpad; one for real work under `.claude/worktrees/`, which the harness never deletes, so whoever made it runs `git worktree remove` once it is merged.
 - **A command that may take over 10 minutes**: estimate it from a small part, narrow it to what the change touches, and give it a time limit. When it cannot be narrowed, leave it to the user, also when a project guide asks for it.
 
 ## Comments
