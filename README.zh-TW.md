@@ -27,6 +27,7 @@ plugin 清單只有一份：`bootstrap/install.sh` 的 `PLUGINS`。腳本補裝�
 | `agent_model_gate` | sub-agent 不跑 Fable：明確指定、或主對話是 Fable 時沒指定 model／開 fork，都擋下並說明改法 |
 | `session_context` | session 開始時注入全域規範（`harness/global-rules.md`） |
 | `reclaim` | 讓 agent 的暫存區（每個 session 的 scratchpad、背景 job 的 `tmp`）合計不超過 30 GB。session 開始時與 Bash 指令之後觸發，最多每 30 分鐘一次，由背景行程從最久沒用的開始刪 100 MB 以上的項目，不會先問。正在使用的、2 小時內用過的會保留；不看內容，所以放在裡面的 git repo 就算有還沒推的東西也會刪。刪掉的項目若是 git worktree，會清掉它在主 repo 的登記，branch 會留著。其他地方的 worktree 一律不動。紀錄在 `~/.cache/osyuu-harness/reclaim.log`；想先看會刪什麼：`uv run --script harness/hooks/reclaim.py --dry-run` |
+| `heavy_commands` | 整台機器同時最多跑兩個重指令，所有 Claude session 一起算；多的會排隊並說明正在等。session 開始時，把資料夾放到 Bash 指令的 `PATH` 最前面，攔下 `xcodebuild` 和你用 `heavy-commands` skill 加的指令；沒安裝的指令不攔。不編譯的呼叫（`-version`、`-list`）直接通過。輪到之後滿 10 分鐘，指令和它的子行程會被結束，exit code 是 124；某一次要更久，就設秒數：`OSYUU_HEAVY_TIMEOUT=1800 xcodebuild ...`。排隊機制自己壞掉時，指令照跑、不受限制，並印出警告。你自己的終端機不受影響；`xcrun xcodebuild` 和絕對路徑攔不到。關掉：`uv run --script harness/hooks/heavy_commands.py add xcodebuild heavy`；再打開：`uv run --script harness/hooks/heavy_commands.py remove xcodebuild`。移除 plugin 之後，刪掉 `~/.cache/osyuu-harness` 與 `~/.config/osyuu-harness` |
 
 hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md)。
 
@@ -42,6 +43,7 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 |---|---|
 | `project-harness` | 維護每個 repo 的個人 `CLAUDE.local.md`：從 repo 檔案整理 Facts（驗證步驟、架構邊界）、提出與團隊慣例不同之處（Overrides）、記錄附證據的 Lessons。每一段都先給你看 diff，核准才寫；Notes 是你手寫的，從不動。只能手動叫用：`/project-harness`、`/project-harness lesson` |
 | `converge` | 依規格實作，再審查、修正到沒有 Important 的 bug；寫明什麼算 Important、何時收斂、何時停下來問。只串接上游的 skill，不複製它們的方法。無人看管時用心跳接續，被擋住會記錄並通知。只能手動叫用，三個一起打：`/osyuu-harness:converge /pstack:poteto-mode /pstack:interrogate <spec>` |
+| `heavy-commands` | 把別的工具鏈的指令加進 `heavy_commands` 的排隊：找出並量測哪些指令重、確認專案的叫法 `PATH` 攔得到、寫入設定，再用實際執行證明第三個指令會等。設定只在這台機器有效。只能手動叫用，在有問題的專案裡打：`/osyuu-harness:heavy-commands` |
 
 退役的 skill 已刪除，各自改用哪一支寫在刪除它們的 commit message。
 
@@ -72,6 +74,7 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 | `agent-watch.md` | `agent-watch` 的規格與設計 |
 | `git-gate-autonomy.md` | `git_gate` 為什麼不再攔危險的 git 動作：`ask` 會讓沒人看管的 loop 停住，auto mode 已有對應規則。附紀錄重跑與實測結果 |
 | `disk-reclaim.md` | `reclaim` hook 的規格：可以刪什麼、一定保留什麼，以及沒有採用的做法 |
+| `agent-cpu.md` | `heavy_commands` hook 與 `heavy-commands` skill 的規格：機器為什麼過載、試過什麼，以及為什麼限制指令數量而不是看負載 |
 | `shift-left.md` | 把找錯的時機往前移：同類錯誤第二次出現就建議 `/pstack:correct`，把它變成檢查。失敗情境表用過去的 bug 回放後沒有採用，數據在 `shift-left-replay.md` |
 | `paper-2609-patterns.md` | 對照論文 arXiv 2609.00006 的 harness 設計模式，逐項決定 osyuu-harness 要不要採用：先篩掉 Claude Code 原生已有的，其餘記下結論與重新考慮的條件。另記兩件當時順帶發現的事與後續結論：`AGENTS.md` 被 `CLAUDE.local.md` 擠掉、bypass 模式下 hook 回 `ask` 的行為 |
 

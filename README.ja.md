@@ -24,6 +24,7 @@ plugin の一覧は `bootstrap/install.sh` の `PLUGINS` だけです。スク�
 | `agent_model_gate` | sub-agent では Fable を使いません。明示的に指定した場合と、メインの会話が Fable のときに model を指定しない場合や fork する場合に拒否し、直し方を示します |
 | `session_context` | session の開始時にグローバルルール（`harness/global-rules.md`）を注入します |
 | `reclaim` | agent の一時領域（各 session の scratchpad とバックグラウンド job の `tmp`）を合計 30 GB 以内に保ちます。session の開始時と Bash コマンドの後に、最大で 30 分に 1 回、バックグラウンドのプロセスが 100 MB 以上の項目を最後に使われたのが古い順に、確認なしで削除します。使用中のものと 2 時間以内に使われたものは残します。中身は見ないため、そこに置いた git リポジトリは push していない作業があっても削除されます。削除した項目が git worktree だった場合は、元の repo に残る登録を消します。branch は残ります。それ以外の場所にある worktree には一切触れません。ログは `~/.cache/osyuu-harness/reclaim.log`、削除対象の確認は `uv run --script harness/hooks/reclaim.py --dry-run` |
+| `heavy_commands` | 重いコマンドの同時実行を、すべての Claude session を合わせてマシン全体で 2 つまでにします。それ以上は順番を待ち、待っていることを表示します。session の開始時に、Bash コマンドの `PATH` の先頭にフォルダを追加し、`xcodebuild` と `heavy-commands` skill で追加したコマンドのうち、インストール済みのものを受け止めます。ビルドしない呼び出し（`-version`、`-list`）はすぐに通します。順番が来てから 10 分たつと、コマンドとその子プロセスを終了し、exit code 124 を返します。1 回だけ延ばすには秒数を指定します：`OSYUU_HEAVY_TIMEOUT=1800 xcodebuild ...`。この仕組み自体が失敗したときは、警告を表示し、制限なしでコマンドを実行します。自分のターミナルには影響しません。`xcrun xcodebuild` と絶対パスは対象外です。無効にするには `uv run --script harness/hooks/heavy_commands.py add xcodebuild heavy`、戻すには `uv run --script harness/hooks/heavy_commands.py remove xcodebuild` を実行します。plugin をアンインストールした後は `~/.cache/osyuu-harness` と `~/.config/osyuu-harness` を削除してください |
 
 hook はゲートであり、審判ではありません。境界は [`.out-of-scope/judge-hooks.md`](./.out-of-scope/judge-hooks.md) にあります。
 
@@ -39,6 +40,7 @@ hook はゲートであり、審判ではありません。境界は [`.out-of-s
 |---|---|
 | `project-harness` | repo ごとの個人用 `CLAUDE.local.md` を管理します。repo のファイルから Facts（検証手順、アーキテクチャの境界）をまとめ、チームの慣例と異なる点（Overrides）を提案し、根拠付きの Lessons を記録します。セクションごとに diff を見せ、承認されたものだけを書き込みます。Notes は自分で書く欄で、変更されることはありません。手動でのみ起動します：`/project-harness`、`/project-harness lesson` |
 | `converge` | 仕様どおりに実装し、Important なバグがなくなるまでレビューと修正を繰り返します。何を Important とするか、いつ収束とみなすか、いつ止まって質問するかを定めています。上流の skill をつなぐだけで、その方法は複製しません。無人のときは heartbeat で再開し、妨げられた場合は記録して通知します。手動でのみ起動し、3 つをまとめて入力します：`/osyuu-harness:converge /pstack:poteto-mode /pstack:interrogate <spec>` |
+| `heavy-commands` | ほかのツールチェーンのコマンドを `heavy_commands` の順番待ちに追加します。重いコマンドを探して測定し、プロジェクトでの呼び出し方を `PATH` で受け止められるか確認し、設定を書き込み、3 つ目のコマンドが待つことを実際の実行で確かめます。設定はそのマシンでのみ有効です。問題のあるプロジェクトで、手動でのみ起動します：`/osyuu-harness:heavy-commands` |
 
 廃止した skill は削除済みです。それぞれの代わりは、削除した commit の message に書いてあります。
 
@@ -69,6 +71,7 @@ hook はゲートであり、審判ではありません。境界は [`.out-of-s
 | `agent-watch.md` | `agent-watch` の仕様と設計 |
 | `git-gate-autonomy.md` | `git_gate` が危険な git 操作を止めなくなった理由です。`ask` は無人のループを止めてしまい、auto mode にはすでに同様のルールがあります。過去の記録の再実行と実測結果付き |
 | `disk-reclaim.md` | `reclaim` hook の仕様です。削除してよいもの、必ず残すもの、採用しなかった案をまとめています |
+| `agent-cpu.md` | `heavy_commands` hook と `heavy-commands` skill の仕様です。マシンが過負荷になった原因、試したこと、負荷ではなくコマンドの数を制限する理由をまとめています |
 | `shift-left.md` | 間違いをより早く見つけるための設計です。同じ種類の間違いが 2 回目に現れたら `/pstack:correct` を提案し、チェックに変えます。失敗ケースの表は過去のバグで試したうえで採用しませんでした。データは `shift-left-replay.md` にあります |
 | `paper-2609-patterns.md` | 論文 arXiv 2609.00006 の harness 設計パターンを 1 つずつ検討し、osyuu-harness に採用するかを決めます。Claude Code にすでにあるものを除き、残りは結論と再検討の条件を記録します。その過程で見つけた 2 点とその後の結論も記録しています：`CLAUDE.local.md` があると `AGENTS.md` が読み込まれなくなること、bypass モードで hook が `ask` を返したときの動作 |
 
