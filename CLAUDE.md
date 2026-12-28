@@ -11,6 +11,10 @@ Clone and run `sh bootstrap/install.sh`; details in `bootstrap/README.md`.
 
 Terms are defined in `GLOSSARY.md`. **A hook is a gate, never a judge**: before adding or changing a hook, read `.out-of-scope/judge-hooks.md`.
 
+## Adding to `harness/`
+
+**Before adding a rule, skill or hook under `harness/`: ablation.** Name one existing piece that may no longer change behavior, and offer to test it by running the same task with and without it. Never test pieces that guard against data loss or unapproved pushes this way.
+
 ## Environment facts (findable, but expensive)
 
 - **Changes apply only to new sessions**: a skill's full text is pulled into the conversation when invoked and never refreshed.
