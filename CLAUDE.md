@@ -31,6 +31,5 @@ Mistakes made here more than once, each with what stops it. Before committing, r
 | Files under `harness/` name no path from the repo root: only `harness/` ships | `check.py` `shipped_pointers` |
 | Paths and links in the guides exist | `check.py` `guide_pointers` |
 | A plugin in this repo is described only in its own `plugin.json` | `check.py` `one_description` |
-| Commit types are listed only in `git_gate.py`; the global rules carry `{{commit_types}}` | `session_context` fills it in |
 | Python in `harness/` and `bootstrap/` reads subprocess output as bytes | `check.py` `subprocess_text` |
 | A failed step in `install.sh` costs only that step | no `set -e` in the script |
