@@ -51,8 +51,6 @@ plugin CLI 管），唯一的例外是第三方 marketplace 的 `autoUpdate`，�
 
 - **每個 repo 各跑一次 `/pstack:setup-pstack`**。模型設定寫在這台機器的 `~/.claude/rules/pstack-models.md`，
   跨 repo 共用；後半段會問要不要替該 repo 產生驗證用的 skill，這部分才是每個 repo 各自的。
-  matt 的 `setup-matt-pocock-skills` 不用跑：它設定的 issue tracker 只有 `to-spec`、`to-tickets`、
-  `triage`、`wayfinder`、`code-review` 會讀，而工作流程只用到 `grilling`（見 `harness/global-rules.md` 的 Workflow）。
 
 - **移除清單外的 plugin**：install.sh 第 6 段會列出裝了但不在 `PLUGINS` 裡的 plugin 與對應的
   uninstall 指令，但不代為移除。從舊版升上來的機器、或清單剛拿掉一支時，照列出的指令清一次。
