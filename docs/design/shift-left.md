@@ -21,7 +21,7 @@ Find mistakes earlier in agent development: before code is written where possibl
 2. **Team repos: checks stay on this machine** (a git hook or an untracked script) until the user decides to propose them. `correct` otherwise edits CI and shared agent files, which changes other people's work.
 3. **Place a check before the point where a mistake spreads.** Where a push is a release, as in this repo, that is before the commit; CI would report too late. Where changes go through a PR, CI is early enough.
 4. **Edge cases are settled before code, without a failure table.** Until 2026-12-25 this stage got nothing new: it was taken to cover them already, so the only rule added was decision 1, which acts after a mistake has happened twice. A ProtoPick feature then showed the gap; the evidence, and how to tell whether the new rule works, are in `.out-of-scope/failure-table.md`. The table itself stays rejected. Replayed on five past bugs, specs written under the existing rules already named the state that broke in 9 of 10 runs, and the table added nothing measurable (`shift-left-replay.md`, `.out-of-scope/failure-table.md`).
-5. **Placement**: additions to `harness/global-rules.md` § Workflow. No new skill and no hook.
+5. **Placement**: additions to `harness/global-rules.md` § Workflow. No new skill and no hook. Since 2026-12-29 decision 4 lives in the `requirements` skill, see `rules-inventory.md`.
 
 ## Evidence for decision 1
 

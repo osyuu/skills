@@ -430,13 +430,13 @@ EOF
         echo "  ✓ 沒有清單外的 user scope plugin"
     fi
 
-    # **全域規範指名的 skill 還在不在。** 上游改名時 Skill 工具呼叫會報錯，但規範
+    # **全域規範與 `requirements` skill 指名的 skill 還在不在。** 上游改名時 Skill 工具呼叫會報錯，但規範
     # 的散文不會——它只是叫使用者打一個不存在的指令。而那份檔案每個 session 都載入。
     # （量過：那套 skill 幾個月內 11 支有 7 支改過名，而官方 marketplace 釘不了版本。）
     _dead=""
     # 只認反引號包住的 slash command 與限定名——裸的 `/xxx` 會抓到路徑
     # （`conventions/comments.md`、`build/test/run`），那種誤報會讓人學會忽略整段。
-    for n in $(grep -oE '`/[a-z][a-z-]+`|(mattpocock-skills|pstack):[a-z][a-z-]+' "${REPO}/harness/global-rules.md" 2>/dev/null \
+    for n in $(grep -ohE '`/[a-z][a-z-]+`|(mattpocock-skills|pstack):[a-z][a-z-]+' "${REPO}/harness/global-rules.md" "${REPO}/harness/skills/requirements/SKILL.md" 2>/dev/null \
                | tr -d '`' | sed -E 's#^(mattpocock-skills|pstack):##; s|^/||' | sort -u); do
         case "${n}" in
             plugin|tasks|clear|compact|config|help|artifacts|loop|init) continue ;;
@@ -444,11 +444,11 @@ EOF
         find "${DEST}/plugins/cache" -type d -name "${n}" 2>/dev/null | grep -q . || _dead="${_dead} ${n}"
     done
     if [ -n "${_dead}" ]; then
-        echo "  ⚠  全域規範指名但找不到的 skill（可能上游改名了）："
+        echo "  ⚠  全域規範或 requirements 指名但找不到的 skill（可能上游改名了）："
         for d in ${_dead}; do echo "      ${d}"; done
         echo "     散文路線圖的死指標不會報錯，只會叫你打一個不存在的指令。"
     else
-        echo "  ✓ 全域規範指名的 skill 都存在"
+        echo "  ✓ 全域規範與 requirements 指名的 skill 都存在"
     fi
 
     # **第 5 段印了「+」不等於 server 在。** 同 plugin：加入失敗與成功之外，

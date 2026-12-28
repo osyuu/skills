@@ -1,6 +1,6 @@
 # Converge: sources and decisions
 
-Why the `converge` skill and the two-stage Workflow in `harness/global-rules.md` look the way they do. Read this before changing either. The rules themselves live only there.
+Why the `converge` skill and the two-stage Workflow in `harness/global-rules.md` look the way they do. Read this before changing either. The rules themselves live only there and, for the requirements stage, in the `requirements` skill.
 
 ## Sources
 

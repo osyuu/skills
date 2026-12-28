@@ -42,6 +42,7 @@ hook 只當閘門、不當裁判，界線見 [`.out-of-scope/judge-hooks.md`](./
 | | |
 |---|---|
 | `project-harness` | 維護每個 repo 的個人 `CLAUDE.local.md`：從 repo 檔案整理 Facts（驗證步驟、架構邊界）、提出與團隊慣例不同之處（Overrides）、記錄附證據的 Lessons。每一段都先給你看 diff，核准才寫；Notes 是你手寫的，從不動。只能手動叫用：`/project-harness`、`/project-harness lesson` |
+| `requirements` | 動手之前先談定要做什麼：重述目標、用 `grilling` 訪談、補齊邊界情況、寫進規格，最後給你 `converge` 指令。你提出新功能時 Claude 會自己載入 |
 | `converge` | 依規格實作，再審查、修正到沒有 Important 的 bug；寫明什麼算 Important、何時收斂、何時停下來問。只串接上游的 skill，不複製它們的方法。無人看管時用心跳接續，被擋住會記錄並通知。只能手動叫用，三個一起打：`/osyuu-harness:converge /pstack:poteto-mode /pstack:interrogate <spec>` |
 | `heavy-commands` | 把別的工具鏈的指令加進 `heavy_commands` 的排隊：找出並量測哪些指令重、確認專案的叫法 `PATH` 攔得到、寫入設定，再用實際執行證明第三個指令會等。設定只在這台機器有效。只能手動叫用，在有問題的專案裡打：`/osyuu-harness:heavy-commands` |
 

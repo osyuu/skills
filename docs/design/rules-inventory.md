@@ -92,9 +92,13 @@ Section status: settled, `d2c7dee`.
 1. Honest reporting slim version: `d2c7dee`.
 2. Comments: "written for humans" slimmed, `8317696`. "No history" and "no verification narrative" reworded shorter, `2b4edab`.
 3. Communication: the two English rules reworded shorter, `2b4edab`. Removing them outright is a candidate for the eval once it resumes, since they decide the language of observable output.
-4. Workflow: dropped. See note below.
+4. Workflow: dropped then; the details of the requirements stage moved on 2026-12-29. See note below.
 
 ## Why Workflow stays
+
+**Revised 2026-12-29, by the user's choice**: the steps of the requirements stage moved to the `requirements` skill, since they load in every session and are needed only when a feature is designed. The routing (two stages, when to load the skill, the `converge` command) stays, for the first reason below. For the second, `install.sh` now also checks the names in that skill.
+
+Tried in fresh `claude -p` sessions on a toy project, one run each and no comparison with the old text: three vague feature requests loaded the skill, a typo fix and a question did not, and one of the three was played through to the spec and the `converge` command. A request ending in "just do it" skipped the skill and went straight to code. If vague requests start to skip it too, move the steps back.
 
 The move was proposed on the premise that Binding rows go stale with plugin releases and belong in the owning plugin. Two facts undo it:
 
