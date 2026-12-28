@@ -39,6 +39,7 @@ hook はゲートであり、審判ではありません。境界は [`.out-of-s
 | | |
 |---|---|
 | `project-harness` | repo ごとの個人用 `CLAUDE.local.md` を管理します。repo のファイルから Facts（検証手順、アーキテクチャの境界）をまとめ、チームの慣例と異なる点（Overrides）を提案し、根拠付きの Lessons を記録します。セクションごとに diff を見せ、承認されたものだけを書き込みます。Notes は自分で書く欄で、変更されることはありません。手動でのみ起動します：`/project-harness`、`/project-harness lesson` |
+| `requirements` | 実装の前に何を作るかを固めます。目標を言い直し、`grilling` でヒアリングし、境界ケースを洗い出して仕様書に書き、最後に `converge` のコマンドを渡します。新機能を頼むと Claude が自動で読み込みます |
 | `converge` | 仕様どおりに実装し、Important なバグがなくなるまでレビューと修正を繰り返します。何を Important とするか、いつ収束とみなすか、いつ止まって質問するかを定めています。上流の skill をつなぐだけで、その方法は複製しません。無人のときは heartbeat で再開し、妨げられた場合は記録して通知します。手動でのみ起動し、3 つをまとめて入力します：`/osyuu-harness:converge /pstack:poteto-mode /pstack:interrogate <spec>` |
 | `heavy-commands` | ほかのツールチェーンのコマンドを `heavy_commands` の順番待ちに追加します。重いコマンドを探して測定し、プロジェクトでの呼び出し方を `PATH` で受け止められるか確認し、設定を書き込み、3 つ目のコマンドが待つことを実際の実行で確かめます。設定はそのマシンでのみ有効です。問題のあるプロジェクトで、手動でのみ起動します：`/osyuu-harness:heavy-commands` |
 
